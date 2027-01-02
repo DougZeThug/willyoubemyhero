@@ -1,0 +1,19 @@
+{
+  "id": "stage2-community",
+  "title": "Add What’s Happening and mascot reactions",
+  "kind": "build",
+  "status": "reviewing",
+  "branch": "codex/stage-2-whats-happening",
+  "createdAt": "2027-01-02T02:09:58.126Z",
+  "acceptance": [
+    "Only an eligible completed recap can offer a preview and publication requires explicit confirmation.",
+    "Verified members can read a seven-day feed, change or remove one reaction and withdraw their own highlights.",
+    "Shared trades require two current consents. Keep all three rollout switches off by default.",
+    "Compare the recap and Clubhouse against main and inspect empty, quiet and busy weeks at phone and desktop widths."
+  ],
+  "repairs": [],
+  "gateRuns": [],
+  "interventions": 0,
+  "nextAction": "Review PR 294 and the community scene in shots/review.",
+  "notes": []
+}

@@ -1,3 +1,4 @@
+import { useState } from "react";
 import {
   createMemoryHistory,
   createRootRoute,
@@ -218,6 +219,33 @@ describe("the weekly feed", () => {
 });
 
 describe("deliberate publication", () => {
+  it("unwinds the drawer step if the preview expires while open", async () => {
+    function Recap() {
+      const [ready, setReady] = useState(true);
+      return (
+        <>
+          <button type="button" onClick={() => setReady(false)}>
+            Expire recap
+          </button>
+          {ready && (
+            <CommunityPreview
+              preview={{ token: "today", headline: first.headline, kind: first.kind, posted: null }}
+              onPosted={vi.fn()}
+            />
+          )}
+        </>
+      );
+    }
+    const { history } = mount(Recap);
+    const expire = await screen.findByText("Expire recap");
+    fireEvent.click(screen.getByRole("button", { name: /Post highlight/u }));
+    await dialog();
+    expect(history.location.state.communitySheet).toBe(true);
+    fireEvent.click(expire);
+    await waitFor(() => expect(history.location.state.communitySheet).not.toBe(true));
+    expect(session.request).not.toHaveBeenCalled();
+  });
+
   it("never posts on preview, phone Back or Cancel and confirms the original token", async () => {
     const posted = vi.fn();
     const { history } = mount(() => (
@@ -280,12 +308,13 @@ describe("deliberate publication", () => {
       })
       .mockResolvedValueOnce({ ok: true })
       .mockResolvedValue(null);
-    mount(CommunityPrivacy);
+    const { history } = mount(CommunityPrivacy);
     fireEvent.click(await screen.findByRole("button", { name: "Community sharing" }));
     const sheet = within(await dialog());
     fireEvent.click(await sheet.findByRole("button", { name: "Remove all highlights" }));
     expect(screen.queryByText("Share completed trades")).toBeNull();
     fireEvent.click(within(await dialog()).getByRole("button", { name: "Remove all highlights" }));
     await waitFor(() => expect(session.request.mock.calls[1]?.[0]).toEqual({ action: "withdraw" }));
+    await waitFor(() => expect(history.location.state.communitySheet).not.toBe(true));
   });
 });

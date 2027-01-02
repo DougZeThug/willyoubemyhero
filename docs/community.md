@@ -25,7 +25,7 @@ SELECT rolname, has_schema_privilege(rolname,'community','USAGE') AS schema_acce
 FROM pg_roles WHERE rolname IN ('anon','authenticated','service_role');
 ```
 
-Expect three false switches, null start and pilot, no approvals, no publications, no tables without RLS and no schema access. Only service_role may execute the public RPC among those roles. Keep community outside exposed schemas, Realtime and browser clients. Verify Stage 1 in-app status independently. Inspect the deployed server bindings for `PULL_PUSH_ENABLED` and provider verification separately with the delivery guide. Do not change either to roll out or stop this feature.
+Expect three false switches, a null start and `all_members=true` (the pilot array is NULL). Expect no approvals, no publications, no tables without RLS and no schema access. Only service_role may execute the public RPC among those roles. Keep community outside exposed schemas, Realtime and browser clients. Verify Stage 1 in-app status independently. Inspect the deployed server bindings for `PULL_PUSH_ENABLED` and provider verification separately with the delivery guide. Do not change either to roll out or stop this feature.
 
 Both POST handlers use the verified pass and issuance time and verify any Supabase bearer. The read-only getCommunitySummary accepts only the summary action. Private, no-store responses are validated against the allowlist in `src/lib/community.ts`. Reject cross-origin browser calls. Exclude server functions from worker/CDN caches, recording and request-body logging. Inspect the deployed worker and network separately. Never put a key in a URL. The Vault SSR allowlist stays unchanged.
 
@@ -119,8 +119,8 @@ The [review set](../.factory/evidence/stage2-community/shots/review/compare.md) 
 | [1280 × 800](../.factory/evidence/stage2-community/shots/review/wide.jpg)          | Clubhouse before and after, busy week and picker              |
 | [Wide recap](../.factory/evidence/stage2-community/shots/review/desktop-recap.jpg) | Recap before and after, consent, 200% text                    |
 
-Use an existing local factory task ID and the repository’s normal test configuration. The 390px scene includes the reflow sequence, a 30-story fixture, a late removal and timing from the first automated reaction tap through selection. This measures UI response only. Keep these fixtures in the test runner.
+Use the checked-in task in a clean worktree with the repository’s normal test configuration. The runner replaces the task’s shots directory. Inspect the raw journey frames under `shots/after/journey` alongside the paired captures. The linked panels collect selected frames for review. The 390px scene includes the reflow sequence, a 30-story fixture, a late removal and timing from the first automated reaction tap through selection. This measures UI response only. Keep these fixtures in the test runner.
 
 ```sh
-FACTORY_SHOT_VIEWPORTS=390 node .claude/factory/shots.mjs "$TASK_ID" --scenes community
+FACTORY_SHOT_VIEWPORTS=390 node .claude/factory/shots.mjs stage2-community --scenes community --base d43b6d4028e96030e2cd9c640a580b81826bdf75
 ```

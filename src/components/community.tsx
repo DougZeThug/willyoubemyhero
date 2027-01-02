@@ -12,6 +12,7 @@ import {
   Trophy,
   X,
 } from "lucide-react";
+import { toast } from "sonner";
 import { useBackStep } from "@/hooks/use-back-step";
 import { useCommunity } from "@/hooks/use-community";
 import { useCommunityAction, useSharing, type CommunityRequest } from "@/hooks/use-highlights";
@@ -489,6 +490,12 @@ export function CommunitySharing({
         refresh={refresh}
         removed={(success) => {
           setRemoving(null);
+          if (success && !story) {
+            toast.success("Your highlights were removed.");
+            close();
+            changed();
+            return;
+          }
           setMessage(success ? "Removed." : "This highlight is no longer available.");
           changed();
           refresh();

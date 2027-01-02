@@ -380,7 +380,7 @@ BEGIN
   ELSIF TG_TABLE_NAME='event_participants' THEN
     UPDATE community.stories SET hidden='source' WHERE OLD.id=ANY(roster) AND hidden IS NULL;
   ELSIF TG_TABLE_NAME='secret_cards' THEN
-    IF TG_OP='DELETE' OR NOT NEW.active OR NEW.art_path IS NULL OR NEW.weight=0
+    IF TG_OP='DELETE' OR NOT NEW.active OR nullif(btrim(NEW.art_path),'') IS NULL OR NEW.weight=0
       OR OLD.collection IS DISTINCT FROM NEW.collection OR (to_jsonb(NEW)->>'goes_live_at')::timestamptz>now()
     THEN
       UPDATE community.stories SET hidden='source' WHERE OLD.id=ANY(secrets) AND hidden IS NULL;

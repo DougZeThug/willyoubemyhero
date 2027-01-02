@@ -80,6 +80,21 @@ export function useBackStep(step: Step, onBack: () => void) {
     gone.current();
   }, [up, path, stepBack]);
 
+  // A recap can expire or paused sharing can disappear while its drawer
+  // is open. Only unwind this owner's step, never a navigation away.
+  useEffect(() => {
+    return () => {
+      const { location } = router.history;
+      if (
+        step === "communitySheet" &&
+        taken.current &&
+        location.pathname === page.current &&
+        location.state[step]
+      )
+        stepBack();
+    };
+  }, [router, step, stepBack]);
+
   const take = useCallback(() => {
     taken.current = true;
     page.current = path;

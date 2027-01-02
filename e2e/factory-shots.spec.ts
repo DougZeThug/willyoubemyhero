@@ -595,19 +595,21 @@ function communityScene(): Scene {
   const older = (n: number) => new Date(Date.parse(day) - n * 86400000).toISOString().slice(0, 10);
   const syntheticKey = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
   const cursors = new Map([12, 24].map((n) => [syntheticKey(1000 + n), n]));
-  const week = Array.from({ length: 30 }, (_, i) => ({
-    ...lead,
-    key: syntheticKey(i + 1),
-    mine: false,
-    day: older(Math.floor(i / 5)),
-    ...[
-      { headline, kind: "mythic" },
-      { headline: "Sammi Baker found a Hero Art card.", kind: "hero" },
-      { headline: "Morgan O’Neil-Santos and Taylor Rivera-Weiss traded cards.", kind: "trade" },
-      { headline: "Alice Ace completed the Pets set.", kind: "set" },
-      { headline: "Annie Pham pulled a Legendary.", kind: "legendary" },
-    ][i % 5],
-  }));
+  const freshWeek = () =>
+    Array.from({ length: 30 }, (_, i) => ({
+      ...lead,
+      key: syntheticKey(i + 1),
+      mine: false,
+      day: older(Math.floor(i / 5)),
+      ...[
+        { headline, kind: "mythic" },
+        { headline: "Sammi Baker found a Hero Art card.", kind: "hero" },
+        { headline: "Morgan O’Neil-Santos and Taylor Rivera-Weiss traded cards.", kind: "trade" },
+        { headline: "Alice Ace completed the Pets set.", kind: "set" },
+        { headline: "Annie Pham pulled a Legendary.", kind: "legendary" },
+      ][i % 5],
+    }));
+  let week = freshWeek();
   let mode = "author";
   function answer({ action, cursor }: { action: string; cursor?: string }) {
     if (mode === "paused") return { ...summary, enabled: false, detail: null, key: null };
@@ -645,6 +647,8 @@ function communityScene(): Scene {
       await expect(sealedPack(page)).toBeVisible({ timeout: 90_000 });
     },
     arrange(server) {
+      week = freshWeek();
+      mode = "author";
       server.set(
         "openPack",
         packResponse([

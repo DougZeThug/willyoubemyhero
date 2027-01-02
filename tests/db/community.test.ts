@@ -259,6 +259,7 @@ describe("private deal evidence", () => {
     "UPDATE public.secret_cards SET active=false",
     "UPDATE public.secret_collections SET active=false WHERE id='community-test'",
     "UPDATE public.secret_cards SET art_path=null",
+    "UPDATE public.secret_cards SET art_path='   '; UPDATE public.secret_cards SET art_path='restored.webp'",
     "UPDATE public.collection_trophies SET completed_on=completed_on-1",
     "UPDATE public.collection_trophies SET via='trade'; UPDATE public.collection_trophies SET via='pull'",
   ])("rechecks the deal at publication and on every read after %s", async (mutation) => {
@@ -679,6 +680,8 @@ describe("a finite week", () => {
       keys.slice(12).filter((k) => k !== keys[13]),
     );
     expect((await list()).stories[0].key).toBe(newer.key);
+    await react(bob, keys[29], "cheer");
+    expect((await summary(author.get(keys[29]))).detail).not.toMatch(/to your/u);
     expect((await sharing(author.get(keys[29])!)).stories).toMatchObject([{ key: keys[29] }]);
   });
 

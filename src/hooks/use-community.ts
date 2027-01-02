@@ -52,6 +52,7 @@ function useCommunitySession() {
   const sync = useAccountSyncState();
   const online = useIsOnline();
   const visible = useDocumentVisible();
+  const blocked = account.unread || sync.status === "error";
   const waiting =
     account.loading ||
     (account.user
@@ -71,11 +72,11 @@ function useCommunitySession() {
     check(until);
     return () => clearTimeout(timer);
   }, [until]);
-  return { active, id, session, online, waiting };
+  return { active, id, session, online, waiting, blocked };
 }
 
 export function useCommunity() {
-  const { active, id, session, online, waiting } = useCommunitySession();
+  const { active, id, session, online, waiting, blocked } = useCommunitySession();
   const call = useServerFn(communityRequest);
   const readSummary = useServerFn(getCommunitySummary);
   const qc = useQueryClient();
@@ -127,12 +128,15 @@ export function useCommunity() {
     summary,
     scope: summary ? `${id}-${summary.scope}` : null,
     pending: Boolean(
-      session && (waiting || (active && (query.isPending || (!fresh && query.isFetching)))),
+      session &&
+      !blocked &&
+      (waiting || (active && (query.isPending || (!fresh && query.isFetching)))),
     ),
-    failed: Boolean(active && query.isError),
+    failed: Boolean((session && blocked) || (active && query.isError)),
     offline: !online,
     retry: () => {
-      query.refetch();
+      if (blocked) window.location.reload();
+      else query.refetch();
     },
     request,
   };
