@@ -514,9 +514,11 @@ BEGIN
   IF NOT FOUND OR _issued<_member.cutover
     OR EXISTS(SELECT FROM public.member_codes c WHERE c.participant_id=_me
       AND date_trunc('milliseconds',c.created_at)>_issued)
-    OR (EXISTS(SELECT FROM community.retired t WHERE t.actor=_me AND t.verify_account)
-      AND EXISTS(SELECT FROM public.participants p WHERE p.id=_me AND p.is_collector)
-      AND NOT EXISTS(SELECT FROM public.account_identities a WHERE a.user_id=_account AND a.participant_id=_me))
+    -- A verified bearer must agree with the pass, even on the first claim.
+    OR (_account IS NOT NULL AND NOT EXISTS(
+      SELECT FROM public.account_identities a WHERE a.user_id=_account AND a.participant_id=_me))
+    OR (_account IS NULL AND EXISTS(SELECT FROM community.retired t
+      JOIN public.participants p ON p.id=t.actor WHERE t.actor=_me AND t.verify_account AND p.is_collector))
     THEN RETURN NULL; END IF;
 
   _privacy:=_member.consent IS NOT NULL OR EXISTS(SELECT FROM community.stories s
