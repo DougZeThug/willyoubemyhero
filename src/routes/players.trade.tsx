@@ -1,3 +1,10 @@
+import { useBackStep } from "@/hooks/use-back-step";
+import { Activity } from "react";
+import { takePrint } from "@/lib/wish-focus";
+import type { MatchSeed } from "@/lib/match-draft";
+import { wishInput } from "@/lib/wishlist";
+import { WishLine, Wishlist } from "@/components/wishlist";
+import { useWishlist } from "@/hooks/use-wishlist";
 import { errorMessage } from "@/lib/errors";
 import { useTransientId } from "@/hooks/use-transient-id";
 import {
@@ -35,7 +42,7 @@ import { useTradeFeed, useTradeOffers, useTradeSpares } from "@/hooks/use-trades
 import { markTradeOffersSeen } from "@/hooks/use-trade-badge";
 import { useDocumentVisible } from "@/hooks/use-document-visible";
 import { takeTradeIntent, type TradeIntent } from "@/lib/trade-intent";
-import { useTradeAsk } from "@/hooks/use-trade-ask";
+import { useTradeAsk, useWaitingAsk } from "@/hooks/use-trade-ask";
 import { gainOf as gainOver, type GainOf } from "@/lib/trade-gain";
 import { stagedTitles, type Staged } from "@/lib/trade-staging";
 import { sparesIn } from "@/lib/spare-titles";
@@ -69,7 +76,8 @@ export const Route = createFileRoute("/players/trade")({
    * router-core treat the key as REQUIRED at every call site, and three other
    * screens link here without it.
    */
-  validateSearch: (search: Record<string, unknown>): { make?: 1 } => ({
+  validateSearch: (search: Record<string, unknown>): { make?: 1; wishlist?: 1 } => ({
+    wishlist: search.wishlist === 1 || search.wishlist === "1" ? 1 : undefined,
     make: search.make === 1 || search.make === "1" ? 1 : undefined,
   }),
   head: () => ({
@@ -115,7 +123,7 @@ function TradePage() {
   const navigate = useNavigate();
   const router = useRouter();
   const canGoBack = useCanGoBack();
-  const { make } = Route.useSearch();
+  const { make, wishlist } = Route.useSearch();
   const { loading: authLoading } = useAuthUser();
   const qc = useQueryClient();
   const cards = useEventCardUrls(event?.id ?? null);
@@ -165,6 +173,7 @@ function TradePage() {
     setArrivals((n) => n + 1);
   }, []);
   const builderOpen = make === 1;
+  const waitingAsk = useWaitingAsk();
   const asking = useTradeAsk(event?.id ?? null, bundle, arrive, builderOpen);
 
   // Reading the inbox is what clears the dot, so it goes as soon as the list is on the screen
@@ -173,7 +182,48 @@ function TradePage() {
   // in their pocket, is one they have not seen. Above the signed-out gate below, because hooks
   // cannot live behind an early return.
   const visible = useDocumentVisible();
-  const reading = visible && tab === "inbox" && !builderOpen && !intent;
+  const wishes = useWishlist(true);
+  const [focus] = useState(takePrint);
+  const [draft, seed] = useState<MatchSeed | null>();
+  const review = useBackStep("matchedReview", () => {});
+  const [owner, bindOwner] = useState(wishes.owner);
+  const suspended = !!draft && owner === wishes.owner && wishes.suspended;
+  const current = suspended
+    ? draft
+    : draft && draft.scope === wishes.state?.scope && wishes.state.available && wishes.state.joined
+      ? draft
+      : undefined;
+  // Navigation is asynchronous. Only a transition *out* of the builder discards its seed.
+  const [wasOpen, setWasOpen] = useState(builderOpen);
+  if (builderOpen !== wasOpen) {
+    setWasOpen(builderOpen);
+    if (!builderOpen) seed(undefined);
+  }
+  if (builderOpen && draft && !current) seed(null);
+  const [uncertain, setUncertain] = useState<MatchSeed>();
+  async function reconcile(d: MatchSeed) {
+    try {
+      const result = await wishes.request({ action: "outcome", scope: d.scope, key: d.key });
+      if (!result) return;
+      if (result.offerId) {
+        setTab("sent");
+        setHighlightId(result.offerId);
+        void navigate({ to: ".", search: {}, replace: true });
+        await refreshMine();
+      }
+      setUncertain(undefined);
+    } catch {
+      // A failed status check never retries a write.
+    }
+  }
+  function build(d: MatchSeed) {
+    if (!wishOpen || d.scope !== wishes.state?.scope) return;
+    bindOwner(wishes.owner);
+    seed(d);
+    void navigate({ to: ".", search: { make: 1 }, resetScroll: false, replace: true });
+  }
+  const wishOpen = wishlist === 1 && !builderOpen && !intent && !waitingAsk;
+  const reading = !wishlist && !waitingAsk && visible && tab === "inbox" && !builderOpen && !intent;
   useEffect(() => {
     if (!offers.data || !reading) return;
     markTradeOffersSeen(offers.data.inbox.map((o) => o.id));
@@ -241,6 +291,7 @@ function TradePage() {
   const gainOf: GainOf = (item, leaving) => gainOver(item, mineOf(item)?.best, leaving);
 
   function openBuilder() {
+    seed(undefined);
     void navigate({ to: ".", search: (old) => ({ ...old, make: 1 as const }) });
   }
 
@@ -462,16 +513,39 @@ function TradePage() {
     recipientId: string;
     give: Staged[];
     want: Staged[];
+    match?: MatchSeed;
+    reviewed?: string[];
   }): Promise<string | null> {
     setPending("compose");
     try {
-      const res = await proposeFn({
-        data: {
-          recipientId: offer.recipientId,
-          give: offer.give.map((s) => s.payload),
-          want: offer.want.map((s) => s.payload),
-        },
-      });
+      const matched = offer.match;
+      const res = matched
+        ? await wishes.request(
+            wishInput.parse({
+              action: "send",
+              scope: matched.scope,
+              reviewed: offer.reviewed,
+              key: matched.key,
+              recipientId: offer.recipientId,
+              give: offer.give.map((s) => s.payload),
+              want: offer.want.map((s) => s.payload),
+            }),
+          )
+        : await proposeFn({
+            data: {
+              recipientId: offer.recipientId,
+              give: offer.give.map((s) => s.payload),
+              want: offer.want.map((s) => s.payload),
+            },
+          });
+      if (!res || !("offerId" in res)) {
+        toast.error(
+          res && "open" in res
+            ? "An offer is already open. Check Inbox or Sent."
+            : "This trade changed. Check matches again.",
+        );
+        return null;
+      }
       cue("stamp");
       toast.success(`Offer sent to ${nameOf(offer.recipientId)}`);
       setTab("sent");
@@ -482,7 +556,10 @@ function TradePage() {
       await refreshMine();
       return res.offerId;
     } catch (e) {
-      toast.error(errorMessage(e, "Could not send that offer"));
+      if (offer.match) {
+        setUncertain(offer.match);
+        await reconcile(offer.match);
+      } else toast.error(errorMessage(e, "Could not send that offer"));
       return null;
     } finally {
       setPending(null);
@@ -549,28 +626,72 @@ function TradePage() {
         />
       )}
 
-      {builderOpen && (
-        <TradeBuilder
-          // It reads `intent` once, as it opens. One that was opened a moment too soon for the
-          // card they came to ask for starts again with it.
-          key={arrivals}
-          me={me.participantId}
-          counterparties={counterparties}
-          partners={readState(roster)}
-          onRetryPartners={() => void roster.refetch()}
-          nameOf={nameOf}
+      {wishOpen && (
+        <Wishlist
+          key={wishes.id}
+          w={wishes}
           lookup={lookup}
           backUrl={backUrl}
-          heldOf={heldOf}
-          gainOf={gainOf}
-          knownAs={knownAs}
-          outOfSeason={!event}
-          offline={offline}
-          sending={pending === "compose"}
-          intent={intent}
-          onSend={propose}
-          onClose={closeBuilder}
+          build={build}
+          focus={focus && focus.scope === wishes.state?.scope ? focus.focus : undefined}
+          close={() => {
+            if (canGoBack) router.history.back();
+            else void navigate({ to: ".", search: {}, replace: true });
+          }}
         />
+      )}
+      {builderOpen && draft !== undefined && !current && (
+        <div className="fixed inset-0 z-50 bg-ink p-6" role="alert">
+          This trade changed. Check matches again.{" "}
+          <button className="nf-btn" onClick={closeBuilder}>
+            Back
+          </button>
+        </div>
+      )}
+      {builderOpen && uncertain && uncertain === current && !suspended && (
+        <div role="alert" className="fixed inset-0 z-50 bg-ink p-6">
+          Couldn’t confirm whether your offer was sent.
+          <button className="nf-btn" onClick={() => void reconcile(uncertain)}>
+            Check Sent
+          </button>
+        </div>
+      )}
+      {builderOpen && suspended && (
+        <div role="status" className="fixed inset-0 z-50 bg-ink p-6">
+          {offline ? "Connect to check matches" : "Checking this trade…"}
+          <button onClick={() => void wishes.retry()}>Try again</button>
+          <button onClick={closeBuilder}>Back</button>
+        </div>
+      )}
+      {builderOpen && (draft === undefined || current) && (
+        <Activity mode={suspended || (uncertain && uncertain === current) ? "hidden" : "visible"}>
+          <TradeBuilder
+            // It reads `intent` once, as it opens. One that was opened a moment too soon for the
+            // card they came to ask for starts again with it.
+            key={me.participantId + arrivals + String(current?.key)}
+            review={current ? review : undefined}
+            seed={current ?? undefined}
+            checkMatch={async (d) =>
+              Boolean(await wishes.request({ action: "prepare", scope: d.scope, key: d.key }))
+            }
+            me={me.participantId}
+            counterparties={counterparties}
+            partners={readState(roster)}
+            onRetryPartners={() => void roster.refetch()}
+            nameOf={nameOf}
+            lookup={lookup}
+            backUrl={backUrl}
+            heldOf={heldOf}
+            gainOf={gainOf}
+            knownAs={knownAs}
+            outOfSeason={!event}
+            offline={offline}
+            sending={pending === "compose"}
+            intent={current ? null : intent}
+            onSend={propose}
+            onClose={closeBuilder}
+          />
+        </Activity>
       )}
 
       <div className="nf-page">
@@ -582,6 +703,7 @@ function TradePage() {
 
         <div className="nf-cols">
           <div className="min-w-0">
+            {wishes.state && <WishLine className="mb-4 min-[60rem]:hidden!" state={wishes.state} />}
             <PageTabs
               label="Trading Post sections"
               tab={tab}
@@ -630,15 +752,20 @@ function TradePage() {
             )}
           </div>
           {/* What there is to trade with, one tap from being on the table. */}
-          <TradeTray
-            me={me.participantId}
-            lookup={lookup}
-            outOfSeason={!event}
-            onPick={(picked) => {
-              setIntent(picked);
-              openBuilder();
-            }}
-          />
+          <div className="min-w-0">
+            <div className="max-[60rem]:hidden">
+              {wishes.state && <WishLine state={wishes.state} />}
+            </div>
+            <TradeTray
+              me={me.participantId}
+              lookup={lookup}
+              outOfSeason={!event}
+              onPick={(picked) => {
+                setIntent(picked);
+                openBuilder();
+              }}
+            />
+          </div>
         </div>
       </div>
     </div>

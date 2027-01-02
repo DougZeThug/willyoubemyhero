@@ -1,3 +1,4 @@
+import { WishShortcut } from "./wishlist";
 import { Link } from "@tanstack/react-router";
 import { ArrowLeftRight, PackageOpen } from "lucide-react";
 import { heldHead, nextPackLabel, type PackStep } from "@/lib/pack";
@@ -14,6 +15,7 @@ type Ask = { go: () => void; canTrade: boolean };
  * back to the receipt they had just finished.
  */
 export function MissingCard({
+  roster,
   held,
   onRecheck,
   step,
@@ -23,6 +25,7 @@ export function MissingCard({
   className,
 }: {
   /** What is known: `missing` only once the collection has really answered. */
+  roster?: string;
   held: "checking" | "unread" | "missing";
   onRecheck: () => void;
   step: PackStep;
@@ -74,6 +77,7 @@ export function MissingCard({
           {note ?? nextPackLabel(nextPackAt, now)}
         </p>
       )}
+      {settled && roster && <WishShortcut roster={roster} />}
     </div>
   );
 }

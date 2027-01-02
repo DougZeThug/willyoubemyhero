@@ -539,6 +539,7 @@ function PlayerCardPage() {
 
   const missing = (
     <MissingCard
+      roster={member ? ep.id : undefined}
       held={!mine.ready ? "checking" : mine.countKnown ? "missing" : "unread"}
       onRecheck={mine.recount}
       step={pack.step}

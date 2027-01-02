@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AppToaster } from "@/components/app-toaster";
 
 const answerWith = vi.hoisted(() => vi.fn());
-const search = vi.hoisted(() => ({ current: {} as { make?: 1 } }));
+const search = vi.hoisted(() => ({ current: {} as { make?: 1; wishlist?: 1 } }));
 const REVIEWED = vi.hoisted(() => ["proposer:roster:c-1:gold", "recipient:roster:c-2:standard"]);
 const enter = vi.hoisted(() => vi.fn(() => ({ play: vi.fn(), leave: vi.fn() })));
 vi.mock("@/lib/mascot/actor", () => ({ canDraw: () => true, atHand: () => true, enter }));
@@ -62,13 +62,16 @@ vi.mock("@/hooks/use-held", () => ({
   useMine: () => () => ({ count: 0, best: null }),
   useFaceOf: () => () => null,
 }));
-vi.mock("@/hooks/use-trade-ask", () => ({ useTradeAsk: () => null }));
+vi.mock("@/hooks/use-trade-ask", () => ({ useTradeAsk: () => null, useWaitingAsk: () => null }));
 vi.mock("@/lib/member-token", async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   useMemberSession: () => ({ participantId: "me" }),
 }));
 vi.mock("@/lib/card-confetti", () => ({ burst: vi.fn(() => Promise.resolve()) }));
 vi.mock("@/lib/card-sfx", () => ({ cue: vi.fn() }));
+vi.mock("@/hooks/use-back-step", () => ({ useBackStep: () => ({ up: false }) }));
+vi.mock("@/hooks/use-wishlist", () => ({ useWishlist: () => ({}) }));
+vi.mock("@/components/wishlist", () => ({ Wishlist: () => null, WishLine: () => null }));
 vi.mock("@/components/trade-tray", () => ({ TradeTray: () => null }));
 vi.mock("@/components/trade-builder", () => ({ TradeBuilder: () => null }));
 vi.mock("@/components/collection-complete", () => ({
@@ -215,6 +218,12 @@ describe("what counts as having seen an offer", () => {
     vi.restoreAllMocks();
   });
 
+  it("keeps an incoming offer unread beneath a direct wishlist link", () => {
+    search.current = { wishlist: 1 };
+    waiting("one");
+    render(page());
+    expect(markSeen).not.toHaveBeenCalled();
+  });
   it("is the Inbox on the screen, and nothing needs a tap", () => {
     waiting("one", "two");
     render(page());

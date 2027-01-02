@@ -1,3 +1,4 @@
+import { WishShortcut } from "./wishlist";
 import type { ReactNode } from "react";
 import { useState } from "react";
 import { ChevronDown } from "lucide-react";
@@ -83,6 +84,7 @@ export function SetList({ sets, emblem, shelfOf, onOpen }: Parameters<typeof Set
             ) : (
               <span className="nf-sets-line">{line}</span>
             )}
+            <WishShortcut collection={set.collection} />
           </li>
         );
       })}

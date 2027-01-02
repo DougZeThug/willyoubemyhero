@@ -127,6 +127,13 @@
       "when": 1798860668007,
       "tag": "0017_noop_apply_community",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1798860940963,
+      "tag": "0018_wishlist",
+      "breakpoints": true
     }
   ]
 }

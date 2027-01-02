@@ -1,3 +1,5 @@
+import { WishShortcut } from "./wishlist";
+import { retained, type MatchSeed } from "@/lib/match-draft";
 import {
   useCallback,
   useEffect,
@@ -58,6 +60,7 @@ import {
   type Staged,
 } from "@/lib/trade-staging";
 import {
+  offerKeys,
   heldAfter,
   tradeItemBareName,
   tradeItemsLabel,
@@ -92,8 +95,13 @@ type TradeBuilderProps = {
   sending: boolean;
   /** Taken once by the route on arrival; consumed in here. */
   intent: TradeIntent | null;
+  review?: { up: boolean; back: () => void; take: () => void };
+  seed?: MatchSeed;
+  checkMatch?: (seed: MatchSeed) => Promise<boolean>;
   /** Resolves to the new offer id, or null on failure — the builder stays open on null. */
   onSend: (offer: {
+    match?: MatchSeed;
+    reviewed?: string[];
     recipientId: string;
     give: Staged[];
     want: Staged[];
@@ -146,13 +154,27 @@ export function TradeBuilder({
   offline,
   sending,
   intent,
+  seed,
+  review,
+  checkMatch,
   onSend,
   onClose,
 }: TradeBuilderProps) {
-  const [step, setStep] = useState<BuilderStep>("who");
-  const [theirId, setTheirId] = useState<string | null>(null);
-  const [givePicks, setGive] = useState<Staged[]>([]);
-  const [wantPicks, setWant] = useState<Staged[]>([]);
+  const [match, remember] = useState(seed);
+  const [problem, warn] = useState("");
+  const [checking, check] = useState(false);
+  const [stage, setStep] = useState<BuilderStep>(seed ? "trays" : "who");
+  const step = review?.up ? "review" : stage;
+  const revision = useRef(0);
+  useEffect(
+    () => () => {
+      revision.current++;
+    },
+    [],
+  );
+  const [theirId, setTheirId] = useState<string | null>(seed?.recipientId ?? null);
+  const [givePicks, setGive] = useState<Staged[]>(seed?.give ?? []);
+  const [wantPicks, setWant] = useState<Staged[]>(seed?.want ?? []);
   /** Which tray's picker is open. Also what Escape defers to. */
   const [picking, setPicking] = useState<"give" | "want" | null>(null);
   /**
@@ -197,10 +219,12 @@ export function TradeBuilder({
   }, [picking]);
 
   const back = useCallback(() => {
+    revision.current++;
+    if (review?.up) return review.back();
     const i = BUILDER_STEPS.indexOf(step);
     if (i <= 0) onClose();
     else setStep(nth(BUILDER_STEPS, i - 1));
-  }, [step, onClose]);
+  }, [step, onClose, review]);
 
   // Escape, hand-rolled for the same reason card-viewer.tsx hand-rolls its own:
   // this is not a Radix surface. Capture phase so it beats anything underneath,
@@ -210,11 +234,12 @@ export function TradeBuilder({
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape" || picking) return;
       e.stopPropagation();
-      onClose();
+      if (review) back();
+      else onClose();
     };
     document.addEventListener("keydown", onKey, true);
     return () => document.removeEventListener("keydown", onKey, true);
-  }, [picking, onClose]);
+  }, [picking, onClose, review, back]);
 
   useBodyScrollLock();
 
@@ -264,6 +289,9 @@ export function TradeBuilder({
   }, [intentLeft, theirId, mySpares.data, theirSpares.data]);
 
   function pickPartner(id: string) {
+    revision.current++;
+    remember(undefined);
+    warn("");
     setTheirId(id === theirId ? null : id);
     // Their spares are half of what is staged, so keeping the
     // selection across a switch would send cards the new
@@ -312,6 +340,7 @@ export function TradeBuilder({
   }, [asked, askUnread, intentLeft, lookup, mySpares, theirSpares, theirId, nameOf, step, give, want]); // prettier-ignore
 
   function toggle(side: "give" | "want", staged: Staged) {
+    revision.current++;
     const [list, set] = side === "give" ? [give, setGive] : [want, setWant];
     const { next, capped } = toggleStaged(list, staged);
     if (capped) {
@@ -339,6 +368,29 @@ export function TradeBuilder({
     keep: keeps.give ?? keeps.want,
   });
 
+  const retainedMatch = retained(match, give, want);
+  async function advance() {
+    if (step === "trays" && retainedMatch) {
+      const version = ++revision.current;
+      check(true);
+      try {
+        const valid = await checkMatch?.(retainedMatch);
+        if (version !== revision.current) return;
+        if (!valid) {
+          warn("This trade changed. Check matches again.");
+          return;
+        }
+      } catch {
+        warn("Couldn’t check for trades. Try again.");
+        return;
+      } finally {
+        check(false);
+      }
+    }
+    warn("");
+    if (review && step === "trays") return review.take();
+    setStep(nth(BUILDER_STEPS, BUILDER_STEPS.indexOf(step) + 1));
+  }
   const sheetRead = sheetFor === "want" ? theirSpares : mySpares;
 
   const under = useRef(false);
@@ -346,7 +398,17 @@ export function TradeBuilder({
     if (!theirId || give.length === 0 || want.length === 0 || under.current) return;
     under.current = true;
     try {
-      await onSend({ recipientId: theirId, give, want });
+      await onSend({
+        recipientId: theirId,
+        give,
+        want,
+        ...(retainedMatch
+          ? {
+              match: retainedMatch,
+              reviewed: offerKeys({ proposerGives: giving, recipientGives: getting }),
+            }
+          : {}),
+      });
       // Nothing here on success: a sent offer unmounts this component, and a
       // failed one must leave every staged card exactly where it was.
     } finally {
@@ -431,6 +493,18 @@ export function TradeBuilder({
             />
           )}
 
+          {match && step !== "who" && (
+            <p className="mb-3 text-body">
+              {[...give, ...want].map((s) => s.key).join() !==
+              [...match.give, ...match.want].map((s) => s.key).join()
+                ? "You’ve edited this suggestion. Check both sides before sending."
+                : !match.give.length
+                  ? `Choose what to offer ${theirName}.`
+                  : !match.want.length
+                    ? "Choose what you’d like in return."
+                    : "You’ll review it before sending."}
+            </p>
+          )}
           {step === "trays" && (
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <Tray
@@ -506,8 +580,8 @@ export function TradeBuilder({
             <button
               key="on"
               type="button"
-              onClick={() => setStep(nth(BUILDER_STEPS, BUILDER_STEPS.indexOf(step) + 1))}
-              disabled={!!blocker}
+              onClick={advance}
+              disabled={checking || !!blocker}
               className="nf-btn nf-btn-lg w-full"
             >
               {step === "who" ? "Next" : "Review"}
@@ -516,6 +590,7 @@ export function TradeBuilder({
           {/* The reason, in words, under the control it disables. A disabled
               button that says nothing is the thing the offline banner work
               already rejected. */}
+          {problem && <p role="alert">{problem}</p>}
           {blocker && (
             <p role="status" className="mt-2 text-center text-meta text-muted-foreground">
               {blocker}
@@ -855,6 +930,13 @@ function Tray({
         </ul>
       )}
 
+      {conceal &&
+        spares?.participantId &&
+        staged.map(({ item, key }) =>
+          item.kind === "secret" && item.viewerOwns === false ? (
+            <WishShortcut key={key} partner={spares.participantId} pull={item.pullId} />
+          ) : null,
+        )}
       {settled.some((item) => item.kind === "secret" && item.lastCopy) && (
         <div className="mb-3">
           <DealWarning>{leaves}</DealWarning>

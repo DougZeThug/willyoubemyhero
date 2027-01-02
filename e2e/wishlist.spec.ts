@@ -1,0 +1,131 @@
+import { test, expect, PLAYERS } from "./fixtures";
+const scope = "00000000-0000-4000-8000-000000000123";
+const label = "Annie Pham · Hero Art";
+test("private wishlist opens directly, saves once and previews matching without sending", async ({
+  page,
+  server,
+}) => {
+  await page.addInitScript(
+    ([id]) => {
+      localStorage.setItem("wwbh:member-token", `m.${id}.${Date.now() + 3600000}.signature`);
+    },
+    [PLAYERS[0].pid],
+  );
+  let saved = false;
+  const calls: string[] = [];
+  server.set("wishlistRequest", ({ action }: { action: string }) => {
+    calls.push(action);
+    if (action === "search") return { choices: [{ label, key: scope }], cursor: null };
+    if (action === "add") saved = true;
+    return {
+      scope,
+      available: true,
+      joined: false,
+      live: true,
+      items: saved ? [{ kind: "exact", key: scope, version: scope, label, roster: null }] : [],
+    };
+  });
+  await page.goto("/players/trade?wishlist=1");
+  const sheet = page.getByRole("dialog", { name: "Wishlist" });
+  await sheet.getByRole("button", { name: "Add cards" }).click();
+  await sheet.getByRole("button", { name: "Find a card" }).click();
+  await sheet.getByRole("searchbox").fill("Annie");
+  await sheet.getByRole("button", { name: label }).click();
+  await expect(sheet.getByRole("status")).toHaveText(`${label} saved.`);
+  await sheet.getByRole("button", { name: "Back", exact: true }).click();
+  await expect(sheet.getByText(/My wishlist · 1 of 8/)).toBeVisible();
+  await sheet.getByRole("button", { name: "Find trades" }).click();
+  await expect(sheet.getByText(/No offer is sent/)).toBeVisible();
+  await sheet.getByRole("button", { name: "Keep private" }).click();
+  await expect(sheet.getByText(/Only you can see/)).toBeVisible();
+  expect(calls.filter((a) => a === "add")).toHaveLength(1);
+  expect(calls).not.toContain("join");
+  expect(calls).not.toContain("send");
+});
+
+test("the exact reciprocal pair stays editable through Review and Back without sending", async ({
+  page,
+  server,
+}) => {
+  const [me, other] = PLAYERS;
+  await page.addInitScript(
+    (id) => localStorage.setItem("wwbh:member-token", `m.${id}.${Date.now() + 3600000}.signature`),
+    me.pid,
+  );
+  const calls: string[] = [];
+  const sammi = {
+    name: "Sammi Baker",
+    tier: "rare",
+    pullId: "rare",
+    cardId: "sammi",
+    viewerOwns: true,
+    artUrl: null,
+    lastCopy: false,
+    collection: null,
+  };
+  const annie = {
+    name: "Annie Pham",
+    tier: "epic",
+    pullId: "first",
+    viewerOwns: false,
+    artUrl: null,
+    lastCopy: false,
+    collection: null,
+  };
+  server.set(
+    "getClaimRoster",
+    PLAYERS.map((p) => ({ id: p.pid, name: p.name, reachable: true })),
+  );
+  server.set("getTradeSpares", {
+    participantId: me.pid,
+    roster: [],
+    blocked: [],
+    ownedRoster: [],
+    secrets: [
+      sammi,
+      { ...sammi, tier: "legendary", pullId: "best" },
+      annie,
+      { ...annie, pullId: "second" },
+    ],
+  });
+  server.set("wishlistRequest", ({ action }: { action: string }) => {
+    calls.push(action);
+    if (action === "matches")
+      return {
+        leads: [
+          { key: scope, name: other.name, give: sammi.name, get: label, notice: null, exact: true },
+        ],
+        cursor: null,
+      };
+    if (action === "prepare")
+      return {
+        recipientId: other.pid,
+        name: other.name,
+        give: {
+          kind: "secret",
+          copy: "rare",
+          grade: "rare",
+          keep: "legendary",
+          label: sammi.name,
+          held: 2,
+        },
+        want: { kind: "secret", copy: "first", grade: "epic", label },
+      };
+    if (action === "source") return null;
+    return { scope, items: [], joined: true, live: true, available: true };
+  });
+  await page.goto("/players/trade?wishlist=1");
+  await page.getByRole("button", { name: /See match with/ }).click();
+  await expect(page.getByText(/Not yours yet/).first()).toBeVisible();
+  await page.getByRole("button", { name: "Build offer" }).click();
+  const builder = page.getByRole("dialog", { name: "Make an offer" });
+  await expect(builder.getByRole("region", { name: "You give" })).toContainText(sammi.name);
+  await expect(builder.getByRole("region", { name: "You get" })).toContainText(annie.name);
+  await builder.getByRole("button", { name: "Review", exact: true }).click();
+  await expect(builder.getByRole("button", { name: "Send offer" })).toBeVisible();
+  await page.goBack();
+  await expect(builder.getByRole("button", { name: "Review", exact: true })).toBeVisible();
+  await page.goBack();
+  await expect(page.getByRole("dialog", { name: "Wishlist" })).toBeVisible();
+  expect(calls).not.toContain("send");
+});
