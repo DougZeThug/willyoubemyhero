@@ -26,6 +26,7 @@ it("consumes status once without clearing a newer attempt", () => {
     remember(original);
     expect(resolve({ ...original, scope: "other" })).toBe(false);
     expect(resolve(original)).toBe(true);
+    expect(resolve(original)).toBe(false);
     remember(retry);
     expect(resolve(original)).toBe(false);
   });

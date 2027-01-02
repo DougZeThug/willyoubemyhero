@@ -237,7 +237,7 @@ it("reviews last copies by concealed print even with a same-name matched keeper"
 
 it("never treats a purged Send record as proof that no offer was sent", async () => {
   const { terms } = await pair();
-  await action(alice, "send", terms);
+  expect(await action(alice, "send", terms)).toMatchObject({ offerId: expect.any(String) });
   await sql("delete from wishlist.sent");
   await sql("delete from wishlist.handles");
   expect(await action(alice, "outcome", { key: terms.key })).toEqual({
@@ -506,8 +506,8 @@ it("keeps a replacement bound to the original consent even across an opt-out and
     key: terms.key,
   });
   expect(replacement).toEqual(expect.any(String));
-  await action(bob, "private");
-  await action(bob, "join");
+  expect(await action(bob, "private")).toMatchObject({ joined: false });
+  expect(await action(bob, "join")).toMatchObject({ joined: true });
   expect(await action(alice, "prepare", { key: replacement })).toBeNull();
   expect(await action(alice, "send", { ...terms, key: replacement })).toBeNull();
 });

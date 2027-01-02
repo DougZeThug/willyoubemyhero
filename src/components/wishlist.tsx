@@ -452,15 +452,7 @@ function Picker({
   );
 }
 
-function Home({
-  state,
-  w: wishes,
-  busy,
-  change,
-  go,
-  match,
-  select,
-}: {
+type HomeProps = {
   state: WishState;
   w: Wishes;
   busy: boolean;
@@ -468,7 +460,45 @@ function Home({
   go: (page: Page) => void;
   match: MatchProps & { focus?: string; clearFocus?: () => void };
   select: (key: string) => void;
+};
+
+function FilteredMatches({
+  state,
+  w: wishes,
+  match,
+  select,
+  wish,
+  checkWish,
+}: Pick<HomeProps, "state" | "w" | "match" | "select"> & {
+  wish?: WishState["items"][number];
+  checkWish: () => void;
 }) {
+  return (
+    <div id="wishlist-leads">
+      {(wish || match.focus) && (
+        <button
+          onClick={() => {
+            match.clearFocus?.();
+            checkWish();
+          }}
+        >
+          All matches · Showing {wish?.label ?? "pack interest"}
+        </button>
+      )}
+      <Matches
+        key={wish ? `wish:${wish.key}` : `receipt:${match.focus ?? "all"}`}
+        select={select}
+        w={wishes}
+        scope={state.scope}
+        {...match}
+        focus={wish ? undefined : match.focus}
+        wish={wish?.key}
+      />
+    </div>
+  );
+}
+
+function Home({ state, w: wishes, busy, change, go, match, select }: HomeProps) {
   const [filtered, filter] = useState<string>();
   const wish = state.items.find((i) => i.key === filtered);
   function checkWish(key?: string) {
@@ -479,27 +509,7 @@ function Home({
     <>
       {!state.live && <p>Matching paused. You can still remove wishes or turn off matching.</p>}
       {state.available && state.joined && (
-        <div id="wishlist-leads">
-          {(wish || match.focus) && (
-            <button
-              onClick={() => {
-                match.clearFocus?.();
-                checkWish();
-              }}
-            >
-              All matches · Showing {wish?.label ?? "pack interest"}
-            </button>
-          )}
-          <Matches
-            key={wish?.key ?? match.focus}
-            select={select}
-            w={wishes}
-            scope={state.scope}
-            {...match}
-            focus={wish ? undefined : match.focus}
-            wish={wish?.key}
-          />
-        </div>
+        <FilteredMatches {...{ state, w: wishes, match, select, wish, checkWish }} />
       )}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3>My wishlist · {state.items.length} of 8</h3>
