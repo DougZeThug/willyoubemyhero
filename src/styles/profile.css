@@ -69,13 +69,17 @@
   );
   mask-image: linear-gradient(to right, transparent, oklch(0 0 0) 67%);
 }
+/* Size the name from the room left beside the mascot. */
+.nf-pass-id > div {
+  flex: 1;
+  container-type: inline-size;
+}
 .nf-pass-id .nf-mark {
   color: oklch(0.353 0.088 320);
 }
 .nf-pass-id h1 {
   color: oklch(0.226 0.064 298);
-  /* Large text makes it no wider than the paper: past that a name breaks between its letters. */
-  font: italic 900 clamp(min(2.25rem, 15cqi), 11.5vw, 3.75rem) / 0.95 var(--font-display);
+  font: italic 900 clamp(min(1.75rem, 25cqi), 20cqi, 3.75rem) / 0.95 var(--font-display);
   letter-spacing: -0.02em;
   overflow-wrap: anywhere;
   text-shadow: 2px 2px 0 oklch(0.838 0.161 79);
