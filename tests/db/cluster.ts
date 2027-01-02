@@ -150,6 +150,7 @@ export async function migrationFiles(): Promise<string[]> {
   const mirrored = new Set([
     "20270101120000_pull_activity.sql",
     "20270101120100_pull_delivery.sql",
+    "20270102013000_community.sql",
   ]);
   const names = (await readdir(dir)).filter((f) => f.endsWith(".sql") && !mirrored.has(f)).sort();
   const laterDir = path.resolve(import.meta.dirname, "../../drizzle/migrations");

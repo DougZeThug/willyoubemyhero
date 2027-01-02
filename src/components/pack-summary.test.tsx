@@ -36,6 +36,9 @@ vi.mock("motion/react", () => ({
 
 // The sheet has a file of its own. What is held to here is what it is handed.
 vi.mock("@/components/pull-invitation", () => ({ PullInvitation: () => <p>Pull invitation</p> }));
+vi.mock("./community-entry", () => ({
+  RecapCommunity: ({ day }: { day: string }) => <p>Preview for {day}</p>,
+}));
 const sheet = vi.hoisted(() => vi.fn(() => null));
 vi.mock("@/components/share-pack-sheet", () => ({ SharePackSheet: sheet }));
 vi.mock("@/hooks/use-secret-collections", async () => {
@@ -721,4 +724,35 @@ it.each([
 ])("only invites at a completed member recap (%s, guest %s)", (justFinished, guest, shown) => {
   renderSummary({ justFinished, guest });
   expect(Boolean(screen.queryByText("Pull invitation"))).toBe(shown);
+});
+
+describe("the last flip", () => {
+  it("requires all actual slots, a known deal day and an unobstructed member recap, including on replay", () => {
+    const day = "2027-01-01";
+    const { rerender } = renderSummary({ communityDay: day, revealed: [0, 0, 2] });
+    expect(screen.queryByText(/Preview for/)).toBeNull();
+    for (const state of [
+      { revealed: [0, 1, 3] },
+      { guest: true },
+      { claiming: true },
+      { communityDay: null },
+    ]) {
+      rerender(summary({ communityDay: day, ...state }));
+      expect(screen.queryByText(/Preview for/)).toBeNull();
+    }
+    rerender(summary({ communityDay: day, justFinished: false, revealed: [1, 2, 0] }));
+    expect(screen.getByText(`Preview for ${day}`)).toBeVisible();
+    const connection = vi.spyOn(navigator, "onLine", "get");
+    try {
+      connection.mockReturnValue(false);
+      fireEvent(window, new Event("offline"));
+      expect(screen.queryByText(/Preview for/u)).toBeNull();
+    } finally {
+      connection.mockRestore();
+      fireEvent(window, new Event("online"));
+    }
+    expect(screen.getByText(`Preview for ${day}`)).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Share pack" }));
+    expect(screen.queryByText(/Preview for/)).toBeNull();
+  });
 });

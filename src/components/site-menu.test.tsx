@@ -7,6 +7,11 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { SiteMenu } from "./site-menu";
 import { eventTabs, navTabs } from "@/lib/nav";
 
+const community = vi.hoisted(() => ({
+  summary: null as null | { enabled: boolean; trades: boolean },
+}));
+vi.mock("@/hooks/use-community", () => ({ useCommunity: () => community }));
+
 vi.mock("@tanstack/react-router", () => ({
   Link: ({ to, children, onClick }: { to: string; children: ReactNode; onClick: () => void }) => (
     <a
@@ -42,6 +47,16 @@ const places = () =>
     .map((a) => a.getAttribute("href"));
 
 describe("SiteMenu", () => {
+  it("keeps the community link below the pass even between seasons", () => {
+    community.summary = { enabled: true, trades: false };
+    try {
+      open(["board", "league"]);
+      expect(places()).toEqual(["/you", "/community"]);
+      expect(screen.getByText("Pulls and sets")).toBeVisible();
+    } finally {
+      community.summary = null;
+    }
+  });
   it("leads with your pass, then game day", () => {
     open();
     expect(places()).toEqual(["/you", "/leaderboard", "/league", "/awards"]);

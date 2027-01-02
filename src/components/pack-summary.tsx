@@ -1,3 +1,4 @@
+import { RecapCommunity } from "./community-entry";
 import { useState, type ComponentProps } from "react";
 import { Link } from "@tanstack/react-router";
 import { motion } from "motion/react";
@@ -48,6 +49,7 @@ export function PackSummary({
   progress,
   firstPack,
   justFinished = false,
+  communityDay,
   guest,
   onLook,
   playable,
@@ -81,6 +83,7 @@ export function PackSummary({
   firstPack: boolean;
   /** The last card was turned a moment ago. Coming back to a finished pack is not news. */
   justFinished?: boolean;
+  communityDay?: string | null;
   /** Nobody has put a name to this collection yet. */
   guest: boolean;
   /** Hold one of the prints up, by its sleeve's name. */
@@ -253,6 +256,13 @@ export function PackSummary({
 
       {!guest && justFinished && <PullInvitation />}
 
+      {!guest &&
+        communityDay &&
+        !offline &&
+        !sharing &&
+        !claiming &&
+        slots.length > 0 &&
+        turnedSlots.length === slots.length && <RecapCommunity day={communityDay} />}
       <SharePackSheet
         open={sharing}
         onClose={() => setSharing(false)}

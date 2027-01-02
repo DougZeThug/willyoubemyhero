@@ -9,7 +9,7 @@
 //
 // Grants and RPC behaviour are covered against real Postgres in tests/db.
 import { test as base, expect, type Page, type Route } from "@playwright/test";
-import { toCrossJSONAsync } from "seroval";
+import { fromJSON, toCrossJSONAsync } from "seroval";
 
 export const EVENT_ID = "00000000-0000-4000-8000-0000000000ff";
 
@@ -292,6 +292,8 @@ export const DEFAULT_RESPONSES: Responses = {
   getStreakHistory: [],
   // Disabled unless the scene opts in. Pull writes and the mixed read/write
   // pullDevice endpoint stay unmatched until the specific test expects them.
+  getCommunitySummary: null,
+  communityRequest: null,
   getPullSummary: null,
   getPullHistory: null,
   getPullMoment: null,
@@ -682,10 +684,15 @@ export async function stubServerFns(
       return;
     }
 
+    const response = key ? responses[key] : null;
+    const result =
+      typeof response === "function"
+        ? await response((fromJSON(route.request().postDataJSON()) as { data: unknown }).data)
+        : response;
     await route.fulfill({
       status: 200,
       headers: { "content-type": "application/json", [SERIALIZED_HEADER]: "true" },
-      body: await serialize({ result: key ? responses[key] : null }),
+      body: await serialize({ result }),
     });
   });
 

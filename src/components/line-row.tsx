@@ -1,4 +1,4 @@
-import type { ReactNode, Ref } from "react";
+import type { MouseEventHandler, ReactNode, Ref } from "react";
 import { Link, type LinkProps } from "@tanstack/react-router";
 import { ChevronRight } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -36,10 +36,17 @@ function Body({ icon, title, detail, end, goes }: Content & { goes: boolean }) {
 export function LineLink({
   className,
   ...content
-}: Content & Pick<LinkProps, "to" | "search" | "state">) {
-  const { to, search, state, ...body } = content;
+}: Content &
+  Pick<LinkProps, "to" | "search" | "state"> & { onClick?: MouseEventHandler<HTMLAnchorElement> }) {
+  const { to, search, state, onClick, ...body } = content;
   return (
-    <Link to={to} search={search} state={state} className={cn("nf-line", className)}>
+    <Link
+      onClick={onClick}
+      to={to}
+      search={search}
+      state={state}
+      className={cn("nf-line", className)}
+    >
       <Body {...body} goes />
     </Link>
   );

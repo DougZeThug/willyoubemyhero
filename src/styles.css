@@ -8,6 +8,7 @@
 @import "./styles/pack.css" layer(components);
 @import "./styles/market.css" layer(components);
 @import "./styles/profile.css" layer(components);
+@import "./styles/community.css" layer(utilities);
 
 @custom-variant dark (&:is(.dark *));
 

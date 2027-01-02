@@ -1,5 +1,11 @@
 import { useCallback, useEffect, useRef } from "react";
-import { useNavigate, useRouter, useRouterState, type HistoryState } from "@tanstack/react-router";
+import {
+  useNavigate,
+  useRouter,
+  useRouterState,
+  type HistoryState,
+  type RouterHistory,
+} from "@tanstack/react-router";
 import { overDetails } from "@/lib/over-details";
 
 declare module "@tanstack/react-router" {
@@ -14,10 +20,31 @@ declare module "@tanstack/react-router" {
     recapIntro?: true;
     pullSettings?: true;
     pullViewer?: true;
+    communitySheet?: true;
   }
 }
 
-type Step = "vaultCard" | "cardLooks" | "cardAlso" | "recapIntro" | "pullSettings" | "pullViewer";
+type Step =
+  | "vaultCard"
+  | "cardLooks"
+  | "cardAlso"
+  | "recapIntro"
+  | "pullSettings"
+  | "pullViewer"
+  | "communitySheet";
+
+// Browser history.go is asynchronous. A new community owner on the same
+// route may mount while the previous one is still dismissing its drawer.
+const closing = new WeakSet<RouterHistory>();
+function beginCommunityBack(history: RouterHistory) {
+  if (!history.location.state.communitySheet || closing.has(history)) return false;
+  closing.add(history);
+  const unsubscribe = history.subscribe(() => {
+    closing.delete(history);
+    unsubscribe();
+  });
+  return true;
+}
 
 /** How far back what lies under it is. */
 export const stepsBack = (step: Step | null, state: HistoryState) =>
@@ -51,8 +78,9 @@ export function useBackStep(step: Step, onBack: () => void) {
 
   const stepBack = useCallback(() => {
     if (leaving.current) return;
-    leaving.current = true;
     const { history } = router;
+    if (step === "communitySheet" && !beginCommunityBack(history)) return;
+    leaving.current = true;
     if (history.canGoBack()) history.go(-stepsBack(step, history.location.state));
     else void navigate({ to: ".", search: true, state: {}, replace: true, resetScroll: false });
   }, [router, navigate, step]);
@@ -71,6 +99,21 @@ export function useBackStep(step: Step, onBack: () => void) {
     taken.current = false;
     gone.current();
   }, [up, path, stepBack]);
+
+  // A recap can expire or paused sharing can disappear while its drawer
+  // is open. Only unwind this owner's step, never a navigation away.
+  useEffect(() => {
+    return () => {
+      const { location } = router.history;
+      if (
+        step === "communitySheet" &&
+        taken.current &&
+        location.pathname === page.current &&
+        location.state[step]
+      )
+        stepBack();
+    };
+  }, [router, step, stepBack]);
 
   const take = useCallback(() => {
     taken.current = true;

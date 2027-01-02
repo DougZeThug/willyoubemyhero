@@ -575,7 +575,233 @@ function pullScene(kind: string): Scene {
   };
 }
 
+// The feed has no route on main. Pair the existing recap and pass, then
+// keep the new states beside those comparisons in the same neutered browser.
+function communityScene(): Scene {
+  const day = leagueDay();
+  const key = "00000000-0000-4000-8000-000000000123";
+  const headline = "Ryan Pham pulled a Mythic.";
+  const reaction = { cheer: 1, frame: 1, sign: 0, choice: null, version: 1 };
+  const lead = { key, kind: "mythic", headline, day, mine: true, reaction };
+  const summary = {
+    scope: key,
+    enabled: true,
+    reactions: true,
+    trades: true,
+    privacy: true,
+    key,
+    detail: "2 reactions to your pull",
+  };
+  const older = (n: number) => new Date(Date.parse(day) - n * 86400000).toISOString().slice(0, 10);
+  const syntheticKey = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+  const cursors = new Map([12, 24].map((n) => [syntheticKey(1000 + n), n]));
+  const freshWeek = () =>
+    Array.from({ length: 30 }, (_, i) => ({
+      ...lead,
+      key: syntheticKey(i + 1),
+      mine: false,
+      day: older(Math.floor(i / 5)),
+      ...[
+        { headline, kind: "mythic" },
+        { headline: "Sammi Baker found a Hero Art card.", kind: "hero" },
+        { headline: "Morgan O’Neil-Santos and Taylor Rivera-Weiss traded cards.", kind: "trade" },
+        { headline: "Alice Ace completed the Pets set.", kind: "set" },
+        { headline: "Annie Pham pulled a Legendary.", kind: "legendary" },
+      ][i % 5],
+    }));
+  let week = freshWeek();
+  let mode = "author";
+  function answer({ action, cursor }: { action: string; cursor?: string }) {
+    if (mode === "paused") return { ...summary, enabled: false, detail: null, key: null };
+    if (action === "summary") return summary;
+    if (action === "preview") return { ...lead, posted: null, token: key };
+    if (action === "sharing")
+      return { enabled: true, trades: true, optedIn: false, version: 0, stories: [lead] };
+    if (action === "react") {
+      const saved = { ...reaction, choice: "frame", frame: 2, version: 2 };
+      Object.assign(week[0], { reaction: saved });
+      return week[0];
+    }
+    const first = cursor ? cursors.get(cursor) : 0;
+    if (first === undefined) throw new Error("Unknown fixture cursor");
+    const stories =
+      mode === "empty"
+        ? []
+        : mode === "quiet"
+          ? [{ ...lead, day: older(4), mine: false }]
+          : mode === "author"
+            ? [lead]
+            : week.slice(first, first + 12);
+    return {
+      today: day,
+      stories,
+      head: key,
+      next: mode === "busy" && first + 12 < week.length ? syntheticKey(1000 + first + 12) : null,
+      newer: false,
+    };
+  }
+  return {
+    ...PACK,
+    name: "community",
+    async ready(page) {
+      await expect(sealedPack(page)).toBeVisible({ timeout: 90_000 });
+    },
+    arrange(server) {
+      week = freshWeek();
+      mode = "author";
+      server.set(
+        "openPack",
+        packResponse([
+          rosterSlot("ep-alice"),
+          rosterSlot("ep-bob"),
+          secretSlot({ card: { ...SECRET_CARD, tier: "mythic" } }),
+        ]),
+      );
+      if (LABEL === "after") {
+        server.set("getCommunitySummary", answer);
+        server.set("communityRequest", answer);
+      }
+    },
+    async act(page) {
+      // A walkthrough includes several different routes and drawers.
+      page.setDefaultTimeout(60_000);
+      const check = expect.configure({ timeout: 60_000 });
+      const dir = path.join(OUT, LABEL, "journey");
+      fs.mkdirSync(dir, { recursive: true });
+      const snap = async (name: string) => {
+        await page.evaluate(() => document.fonts.ready);
+        const original = page.viewportSize();
+        if (!original) throw new Error("The factory needs an explicit viewport");
+        // Exercise reflow on rotation and at large type without resetting the sheet.
+        const sizes =
+          original.width === 390
+            ? [
+                original,
+                { width: 320, height: 568 },
+                { width: 740, height: 360 },
+                { width: 1280, height: 800 },
+              ]
+            : [original];
+        for (const size of sizes) {
+          await page.setViewportSize(size);
+          if (name === "recap")
+            await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+          if (name === "return" || name === "paused")
+            await page
+              .getByRole("heading", { name: name === "return" ? "Clubhouse" : "Personal" })
+              .evaluate((el) => {
+                window.scrollBy(0, el.getBoundingClientRect().top - 92);
+              });
+          await page.waitForTimeout(300);
+          const width = await page.evaluate(() => document.documentElement.scrollWidth);
+          if (width > size.width) throw new Error(`${name} overflows by ${width - size.width}`);
+          await page.screenshot({
+            path: path.join(dir, `${name}-${size.width}.png`),
+            animations: "disabled",
+          });
+        }
+        await page.setViewportSize(original);
+      };
+      await toSummary(page);
+      const post = page.getByRole("button", { name: /Post highlight.*Preview/u });
+      if (LABEL === "after") await check(post).toBeVisible();
+      await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+      await snap("recap");
+      const dialog = page.getByRole("dialog");
+      const close = async () => {
+        await dialog.getByRole("button", { name: "Close", exact: true }).click();
+        await check(dialog).toHaveCount(0);
+      };
+      if (LABEL === "after") {
+        await post.click();
+        await check(dialog).toBeVisible();
+        await snap("preview");
+        await close();
+      }
+      const you = async () => {
+        await page.goto("/you");
+        await check(page.getByRole("heading", { name: /Alice Ace/iu })).toBeVisible();
+        await page
+          .getByRole("heading", { name: "Personal" })
+          .evaluate((el) => el.scrollIntoView({ block: "center" }));
+      };
+      await you();
+      if (LABEL === "before") {
+        await snap("return");
+        return;
+      }
+      const entry = page.getByText("2 reactions to your pull");
+      await check(entry).toBeVisible();
+      await entry.scrollIntoViewIfNeeded();
+      await snap("return");
+      await entry.click();
+      await check(page.getByText(/1 Cheer.*1 Frame it/u)).toBeVisible();
+      await snap("author");
+      await page.getByRole("button", { name: /^Remove —/u }).click();
+      await check(dialog).toBeVisible();
+      await snap("remove");
+      await close();
+      await page.getByRole("button", { name: "Community sharing" }).click();
+      await check(dialog.getByText("Share completed trades")).toBeVisible();
+      await snap("sharing");
+      await close();
+      const refresh = async (next: string) => {
+        mode = next;
+        await page.getByRole("button", { name: "Refresh", exact: true }).click();
+        await page.evaluate(() => window.scrollTo(0, 0));
+      };
+      await refresh("empty");
+      await check(page.getByText("Quiet week")).toBeVisible();
+      await snap("empty");
+      await refresh("quiet");
+      await check(page.getByRole("button", { name: /^React —/u })).toBeVisible();
+      await snap("quiet");
+      await refresh("busy");
+      await check(page.getByText("Show earlier")).toBeVisible();
+      await snap("busy");
+      const start = Date.now();
+      await page
+        .getByRole("button", { name: /^React —/u })
+        .first()
+        .click();
+      await dialog.getByRole("button", { name: /Frame it/u }).click();
+      const selected = page.getByRole("button", { name: /^Frame it —/u }).first();
+      await check(selected).toBeVisible();
+      console.log("Two automated taps to confirmation (ms)", Date.now() - start);
+      await selected.click();
+      await check(dialog.getByRole("button", { name: /Frame it/u })).toHaveAttribute(
+        "aria-pressed",
+        "true",
+      );
+      await snap("selected");
+      await close();
+      await page.addStyleTag({ content: "html{font-size:200% !important}" });
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await snap("large");
+      await page.getByText("Show earlier").click();
+      await check(
+        page.getByRole("region", { name: "This week’s highlights" }).getByRole("listitem"),
+      ).toHaveCount(23);
+      week.splice(3, 1);
+      await refresh("busy");
+      await page.getByText("Show earlier").click();
+      await check(page.getByText("That’s the week.")).toBeVisible();
+      mode = "paused";
+      await you();
+      await check(page.getByText("Community sharing")).toBeVisible();
+      await snap("paused");
+      mode = "author";
+      await you();
+      await check(entry).toBeVisible();
+      await entry.evaluate((el) => {
+        window.scrollBy(0, el.getBoundingClientRect().top - 128);
+      });
+    },
+  };
+}
+
 const SCENES: Scene[] = [
+  communityScene(),
   ...["row", "named", "anonymous", "empty", "large", "denied", "grouped", "card", "privacy"].map(
     pullScene,
   ),
@@ -1239,7 +1465,7 @@ test.describe("factory screenshots", () => {
       // prettier-ignore
       test(`${scene.name} @ ${vp.name}`, async ({ browser }) => {
         // A scene that cannot reach its state should fail fast.
-        test.setTimeout(60_000);
+        test.setTimeout(scene.name === "community" ? 480_000 : 60_000);
         const reducedMotion = scene.motion ? "no-preference" : "reduce";
         const context = await browser.newContext(
           vp.phone

@@ -28,6 +28,7 @@ import { PackScene, type PackHold } from "@/components/pack-scene";
 import { PackStand } from "@/components/pack-stand";
 import { BEAT_MS, FACE_LANDS_AT, flipMsFor, type StandSlot } from "@/lib/stand-view";
 import { PresentationMode } from "@/components/presentation-mode";
+import { communityRecapDay } from "@/lib/community-recap";
 import { PackSummary } from "@/components/pack-summary";
 import { RevealAll } from "@/components/reveal-all";
 import { RecapIntroduction } from "@/components/recap-introduction";
@@ -213,7 +214,13 @@ function PackPage() {
    */
   const [slots, setSlots] = useState<PackSlot[] | null>(null);
   /** The league day of that pack, and when it reached this screen. */
-  const [dealt, setDealt] = useState<{ day: string | null; at: number }>({ day: null, at: 0 });
+  const [dealt, setDealt] = useState<{
+    day: string | null;
+    at: number;
+    actor?: string;
+    sentOn?: string;
+    carried?: boolean;
+  }>({ day: null, at: 0 });
   const [stateLoaded, setStateLoaded] = useState(false);
   const [revealed, setRevealed] = useState<number[]>([]);
   /** Which slot is holding while the light behind it climbs, or null for none. */
@@ -919,7 +926,13 @@ function PackPage() {
         setSlots(res.cards);
         // The server's own day and not the one it was asked on: a pack asked for at 11:59 can be
         // the next day's by the time it is dealt, and the copies are filed under that one.
-        setDealt({ day: res.day, at: Date.now() });
+        setDealt({
+          day: res.day,
+          at: Date.now(),
+          actor: sentAs,
+          sentOn,
+          carried: Boolean(carriedFromRef.current),
+        });
         setOpenState("idle");
         await Promise.all([
           qc.invalidateQueries({ queryKey: packStatusKey(sentAs) }),
@@ -1665,6 +1678,24 @@ function PackPage() {
               mySecretCards !== undefined &&
               collectedCount + mySecretCards.length === standSlots.length
             }
+            communityDay={communityRecapDay({
+              dealt,
+              identity,
+              actor,
+              dayKey,
+              slots,
+              standCount: standSlots.length,
+              blocked: [
+                presentingAny,
+                covered,
+                revealing,
+                autoRunning,
+                packFilm.film.up,
+                completion,
+                dueCompletions.length,
+                pendingCompletions.length,
+              ].some(Boolean),
+            })}
             justFinished={finishedHere}
             guest={!me}
             onLook={(id) => quiet.show(pulled.map(standIdOf), id)}
