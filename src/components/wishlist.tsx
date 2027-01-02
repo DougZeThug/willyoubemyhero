@@ -512,10 +512,10 @@ function Home({
       <ul>
         {state.items.map((i) => (
           <li
-            className="flex items-center justify-between gap-2 border-b border-current/15 py-3"
+            className="flex flex-wrap items-center justify-between gap-2 border-b border-current/15 py-3"
             key={i.key}
           >
-            <span>
+            <span className="min-w-0 flex-[1_1_10rem]">
               {i.label}
               <small className="block">
                 {i.kind === "exact"
