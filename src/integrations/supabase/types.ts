@@ -2624,6 +2624,45 @@ export type Database = {
         }
         Returns: Json
       }
+      pull_change: {
+        Args: {
+          _action: string
+          _me: string
+          _receipts: string[]
+          _value: boolean
+        }
+        Returns: boolean
+      }
+      pull_device: {
+        Args: {
+          p_action: string
+          p_alias: string
+          p_expiry: string
+          p_installation: string
+          p_participant: string
+          p_subscription: string
+        }
+        Returns: Json
+      }
+      pull_dispatch: {
+        Args: { p_action: string; p_lease: string; p_result: string }
+        Returns: Json
+      }
+      pull_history: {
+        Args: { _cursor: string; _head: string; _me: string; _one: string }
+        Returns: Json
+      }
+      pull_link: {
+        Args: {
+          _approved: boolean
+          _card: string
+          _expected: string[]
+          _ids: string[]
+        }
+        Returns: boolean
+      }
+      pull_subjects: { Args: Record<PropertyKey, never>; Returns: Json }
+      pull_summary: { Args: { _me: string }; Returns: Json }
       record_card_pulls: {
         Args: {
           _editions?: string[]
