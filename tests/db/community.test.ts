@@ -681,9 +681,11 @@ describe("a finite week", () => {
       keys.slice(12).filter((k) => k !== keys[13]),
     );
     expect((await list()).stories[0].key).toBe(newer.key);
+    const oldestAuthor = author.get(keys[29]);
+    if (!oldestAuthor) throw new Error("Missing author for the last test story");
     await react(bob, keys[29], "cheer");
-    expect((await summary(author.get(keys[29]))).detail).not.toMatch(/to your/u);
-    expect((await sharing(author.get(keys[29])!)).stories).toMatchObject([{ key: keys[29] }]);
+    expect((await summary(oldestAuthor)).detail).not.toMatch(/to your/u);
+    expect((await sharing(oldestAuthor)).stories).toMatchObject([{ key: keys[29] }]);
   });
 
   it("uses calendar midnights across both DST transitions and purges expired evidence in bounded batches", async () => {
