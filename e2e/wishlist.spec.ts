@@ -13,7 +13,7 @@ test("private wishlist opens directly, saves once and previews matching without 
   );
   let saved = false;
   const calls: string[] = [];
-  server.set("wishlistRequest", ({ action }: { action: string }) => {
+  const answer = ({ action }: { action: string }) => {
     calls.push(action);
     if (action === "search") return { choices: [{ label, key: scope }], cursor: null };
     if (action === "add") saved = true;
@@ -24,20 +24,22 @@ test("private wishlist opens directly, saves once and previews matching without 
       live: true,
       items: saved ? [{ kind: "exact", key: scope, version: scope, label, roster: null }] : [],
     };
-  });
+  };
+  server.set("getWishlistState", answer);
+  server.set("wishlistRequest", answer);
   await page.goto("/players/trade?wishlist=1");
   const sheet = page.getByRole("dialog", { name: "Wishlist" });
   await sheet.getByRole("button", { name: "Add cards" }).click();
   await sheet.getByRole("button", { name: "Find a card" }).click();
   await sheet.getByRole("searchbox").fill("Annie");
   await sheet.getByRole("button", { name: label }).click();
-  await expect(sheet.getByRole("status")).toHaveText(`${label} saved.`);
+  await expect(sheet.getByText(`${label} saved.`, { exact: true })).toBeVisible();
   await sheet.getByRole("button", { name: "Back", exact: true }).click();
-  await expect(sheet.getByText(/My wishlist · 1 of 8/)).toBeVisible();
+  await expect(sheet.getByText(/My wishlist · 1 of 8/u)).toBeVisible();
   await sheet.getByRole("button", { name: "Find trades" }).click();
-  await expect(sheet.getByText(/No offer is sent/)).toBeVisible();
+  await expect(sheet.getByText(/No offer is sent/u)).toBeVisible();
   await sheet.getByRole("button", { name: "Keep private" }).click();
-  await expect(sheet.getByText(/Only you can see/)).toBeVisible();
+  await expect(sheet.getByText(/Only you can see/u)).toBeVisible();
   expect(calls.filter((a) => a === "add")).toHaveLength(1);
   expect(calls).not.toContain("join");
   expect(calls).not.toContain("send");
@@ -87,7 +89,7 @@ test("the exact reciprocal pair stays editable through Review and Back without s
         ? [sammi, { ...sammi, tier: "legendary", pullId: "best" }, extra]
         : [annie, { ...annie, pullId: "second" }],
   }));
-  server.set("wishlistRequest", ({ action }: { action: string }) => {
+  const answer = ({ action }: { action: string }) => {
     calls.push(action);
     if (action === "matches")
       return {
@@ -112,10 +114,12 @@ test("the exact reciprocal pair stays editable through Review and Back without s
       };
     if (action === "source") return null;
     return { scope, items: [], joined: true, live: true, available: true };
-  });
+  };
+  server.set("getWishlistState", answer);
+  server.set("wishlistRequest", answer);
   await page.goto("/players/trade?wishlist=1");
   await page.getByRole("button", { name: /See match with/ }).click();
-  await expect(page.getByText(/Not yours yet/).first()).toBeVisible();
+  await expect(page.getByText(/Not yours yet/u).first()).toBeVisible();
   await page.getByRole("button", { name: "Build offer" }).click();
   const builder = page.getByRole("dialog", { name: "Make an offer" });
   await expect(builder.getByRole("region", { name: "You give" })).toContainText(sammi.name);

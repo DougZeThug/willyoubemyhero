@@ -268,6 +268,35 @@ returns table(print uuid,label text) language sql stable set search_path=pg_cata
  and not exists(select from public.secret_card_pulls where participant_id=_me and secret_card_id=c.id)
 $$;
 
+-- Batch the visible Trade and set controls without exposing a private print ID.
+-- Preserve order and return the same null for unknown and unauthorized rows.
+create or replace function wishlist.shortcuts(_me uuid,_scope uuid,q jsonb) returns jsonb
+language sql volatile set search_path=pg_catalog as $$
+ with requested as materialized (
+  select v,n from jsonb_array_elements(q->'targets') with ordinality x(v,n) where n<=24
+ ), series as (
+  select distinct c.collection,c.id,c.label from wishlist.cleared c where c.effect='set'
+  and exists(select from requested where v->>'collection'=c.collection)
+  and exists(select from public.secret_card_pulls p join wishlist.specials() s on s.id=p.secret_card_id
+      where p.participant_id=_me and s.collection=c.collection)
+  and not exists(select from wishlist.labels l where l.kind='set' and lower(l.label)=lower(c.label) and l.target<>c.id)
+ ), options as (
+  select n,label,id as target,null::uuid as print,jsonb_build_object('kind','set','target',id,'label',label) detail
+  from requested join series on collection=v->>'collection'
+  union all
+  select n,label,null,print,v||jsonb_build_object('action','source','print',print,'label',label)
+  from requested cross join lateral wishlist.encounter(_me,(v->>'offer')::uuid,(v->>'pull')::uuid,(v->>'partner')::uuid)
+  where v?'pull'
+ ), unique_rows as (
+  select *,count(*) over(partition by n) as hits from options
+ )
+ select jsonb_agg(case when u.label is null then null
+  when w.id is not null then jsonb_build_object('label',u.label,'key',w.id,'saved',true)
+  else jsonb_build_object('label',u.label,'key',wishlist.token(_me,_scope,'add',u.detail)) end order by r.n)
+ from requested r left join unique_rows u on u.n=r.n and u.hits=1
+ left join wishlist.active w on w.actor=_me and (w.series=u.target or w.special=u.print)
+$$;
+
 create or replace function wishlist.picker(_me uuid,_scope uuid,q jsonb) returns jsonb
 language plpgsql set search_path=pg_catalog as $$
 declare results jsonb; term text:=lower(btrim(coalesce(q->>'text',''))); anchor jsonb; last_row jsonb;
@@ -844,6 +873,7 @@ begin
  elsif op in ('prepare','send','hide','undo') and m.matching and m.consent is not null then
    if op='prepare' and not wishlist.allowed(_me,'prepare',60) then return null; end if;
    return wishlist.deal(_me,scope_id,_request);
+ elsif op='shortcuts' then return wishlist.shortcuts(_me,scope_id,_request);
  elsif op in ('search','source') then return wishlist.picker(_me,scope_id,_request);
  elsif op in ('add','surprise') then
    if not wishlist.allowed(_me,'adds',24) or not wishlist.add_wish(_me,scope_id,_request) then return null; end if;

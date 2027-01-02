@@ -167,7 +167,7 @@ export function Opportunity(props: OpportunityProps) {
     <>
       <button onClick={back}>Back to matches</button>
       {query.isPending ? (
-        <p>Checking the cards…</p>
+        <p role="status">Checking the cards…</p>
       ) : deal ? (
         <Deal {...props} deal={deal} />
       ) : (
@@ -213,7 +213,7 @@ function Deal({
       </button>
     );
   if (!mine.data || !theirs.data || mine.isFetching || theirs.isFetching)
-    return <p>Checking both trays…</p>;
+    return <p role="status">Checking both trays…</p>;
   const empty = !give && !hasFree(mine.data);
   const nothing = !want && !hasFree(theirs.data);
   let seed: MatchSeed;

@@ -237,7 +237,7 @@ export function TradeBuilder({
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape" || picking) return;
       e.stopPropagation();
-      if (review) back();
+      if (review?.up) back();
       else onClose();
     };
     document.addEventListener("keydown", onKey, true);

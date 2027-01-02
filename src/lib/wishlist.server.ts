@@ -26,7 +26,7 @@ export async function runWishlist(
     throw new Error("Invalid wishlist request");
   try {
     const db = await adminDb();
-    const bearer = req.headers.get("authorization")?.match(/^Bearer (\S+)$/i)?.[1];
+    const bearer = req.headers.get("authorization")?.match(/^Bearer (\S+)$/iu)?.[1];
     // A replaced account cannot use its old member pass after renewal.
     const user = bearer ? (await db.auth.getUser(bearer)).data.user : null;
     if (bearer && !user) return null;

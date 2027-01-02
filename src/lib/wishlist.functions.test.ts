@@ -2,7 +2,7 @@ import { it, expect, vi } from "vitest";
 import { callServerFn, memberHeaders } from "@/test/server-fn";
 import { createSupabaseMock } from "@/test/supabase-mock";
 import { signMemberToken } from "./session.server";
-import { wishlistRequest } from "./wishlist.functions";
+import { getWishlistState, wishlistRequest } from "./wishlist.functions";
 
 const db = createSupabaseMock({
   "rpc.wishlist_request": {
@@ -26,7 +26,7 @@ const headers = memberHeaders(signMemberToken(viewer, Date.now()).token);
 it("rejects missing identity, cross-site and arbitrary catalogue targets", async () => {
   for (const h of [{}, { ...headers, origin: "https://other.example" }]) {
     await expect(
-      callServerFn(wishlistRequest, { headers: h, data: { action: "read" } }),
+      callServerFn(getWishlistState, { headers: h, data: { action: "read" } }),
     ).rejects.toThrow();
   }
   for (const data of [
@@ -39,7 +39,10 @@ it("rejects missing identity, cross-site and arbitrary catalogue targets", async
   expect(db.client.rpc).not.toHaveBeenCalled();
 });
 it("uses a signed member and removes unexpected fields", async () => {
-  const result = await callServerFn(wishlistRequest, { headers, data: { action: "read" } });
+  await expect(
+    callServerFn(getWishlistState, { headers, data: { action: "private", scope: viewer } }),
+  ).rejects.toThrow();
+  const result = await callServerFn(getWishlistState, { headers, data: { action: "read" } });
   expect(result).toMatchObject({ items: [], joined: false });
   expect(result).not.toHaveProperty("art");
   expect(db.rpcCalls("wishlist_request")[0]).toMatchObject({ _me: viewer });

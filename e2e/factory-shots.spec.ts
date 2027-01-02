@@ -887,7 +887,10 @@ function wishlistScene(): Scene {
     arrange(server) {
       mode = "empty";
       server.set("getMyCardStats", { ...OWNS, cards: [] });
-      if (LABEL === "after") server.set("wishlistRequest", answer);
+      if (LABEL === "after") {
+        server.set("getWishlistState", answer);
+        server.set("wishlistRequest", answer);
+      }
       server.set(
         "getClaimRoster",
         PLAYERS.map((p) => ({
@@ -947,7 +950,7 @@ function wishlistScene(): Scene {
     },
     async act(page) {
       page.setDefaultTimeout(90000);
-      const dir = path.join(OUT, LABEL, "journey");
+      const dir = path.join(OUT, LABEL, "wishlist", String(page.viewportSize()?.width));
       fs.mkdirSync(dir, { recursive: true });
       const snap = async (name: string) => {
         for (const [width, height, large] of [
@@ -978,7 +981,7 @@ function wishlistScene(): Scene {
         if (next === "off") await page.getByRole("button", { name: "Make an offer" }).waitFor();
         if (LABEL === "after" && next !== "off")
           await page
-            .getByText(next === "new" ? "A card on your wishlist is available." : /My wishlist ·/)
+            .getByText(next === "new" ? "A card on your wishlist is available." : /My wishlist ·/u)
             .first()
             .waitFor();
       };
@@ -989,7 +992,7 @@ function wishlistScene(): Scene {
         if (["mutual", "stale"].includes(next) && LABEL === "after") {
           await page.getByRole("button", { name: /See match with/u }).click();
           await page
-            .getByText(next === "stale" ? /This trade changed/ : /You’ll review/)
+            .getByText(next === "stale" ? /This trade changed/u : /You’ll review/u)
             .first()
             .waitFor();
         }
@@ -1002,7 +1005,7 @@ function wishlistScene(): Scene {
       if (LABEL === "after") await snap("draft");
       await page.goto("/players/ep-alice");
       await page
-        .getByText(/You have not found this card/)
+        .getByText(/You have not found this card/u)
         .first()
         .waitFor();
       await page
@@ -1032,7 +1035,7 @@ const SCENES: Scene[] = [
     path: "/players/trade",
     ready: async (page) => {
       await page
-        .getByText(/Swap a spare for one/)
+        .getByText(/Swap a spare for one/u)
         .first()
         .waitFor({ timeout: 90000 });
     },

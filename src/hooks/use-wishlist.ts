@@ -6,7 +6,7 @@ import { useDocumentVisible } from "./use-document-visible";
 import { isOnlineNow, useIsOnline } from "./use-online";
 import { useAccountSyncState } from "@/lib/account-sync-state";
 import { getMemberToken, useMemberSession, type MemberSession } from "@/lib/member-token";
-import { wishlistRequest } from "@/lib/wishlist.functions";
+import { getWishlistState, wishlistRequest } from "@/lib/wishlist.functions";
 import type { WishInput, WishOutput } from "@/lib/wishlist";
 
 let serial = 0;
@@ -65,6 +65,7 @@ function useWishSession() {
 export function useWishlist(poll = false) {
   const { active, id, online, blocked, session } = useWishSession();
   const call = useServerFn(wishlistRequest);
+  const read = useServerFn(getWishlistState);
   const qc = useQueryClient();
   const request = useCallback(
     async <A extends WishInput>(data: A, signal?: AbortSignal) => {
@@ -80,14 +81,14 @@ export function useWishlist(poll = false) {
           throw new Error("Session changed");
       }
       check();
-      const result = await call({
-        data,
-        signal,
-        fetch: (url, options) => {
-          check();
-          return fetch(url, options);
-        },
-      });
+      const guardedFetch: typeof fetch = (url, options) => {
+        check();
+        return fetch(url, options);
+      };
+      const result =
+        data.action === "read"
+          ? await read({ data, signal, fetch: guardedFetch })
+          : await call({ data, signal, fetch: guardedFetch });
       check();
       if (
         ["add", "surprise", "remove", "join", "private", "hide", "undo", "seen", "send"].includes(
@@ -97,7 +98,7 @@ export function useWishlist(poll = false) {
         await qc.invalidateQueries({ queryKey: ["wishlist", id] });
       return result as WishOutput[A["action"]] | null;
     },
-    [active, blocked, call, id, qc],
+    [active, blocked, call, read, id, qc],
   );
   const query = useQuery({
     queryKey: ["wishlist", id, "state"],
@@ -136,7 +137,7 @@ export function useWishlist(poll = false) {
     online,
     session,
     request,
-    retry: query.refetch,
+    retry: () => (blocked ? window.location.reload() : query.refetch()),
     loading: query.isPending,
     suspended: !active || failed || query.isPending || !fresh,
     owner: session ? generation(session) : null,

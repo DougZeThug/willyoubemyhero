@@ -38,6 +38,20 @@ export const wishInput = z.discriminatedUnion("action", [
       pull: key,
     })
     .refine((v) => Boolean(v.partner) !== Boolean(v.offer)),
+  z.strictObject({
+    action: z.literal("shortcuts"),
+    scope,
+    targets: z
+      .array(
+        z.union([
+          z.strictObject({ collection: z.string().min(1).max(120) }),
+          z.strictObject({ offer: key, pull: key }),
+          z.strictObject({ partner: key, pull: key }),
+        ]),
+      )
+      .min(1)
+      .max(24),
+  }),
   z.strictObject({ action: z.literal("add"), scope, key }),
   z.strictObject({ action: z.literal("surprise"), scope }),
   z.strictObject({ action: z.literal("remove"), scope, key, version: key }),
@@ -101,6 +115,7 @@ export const wishOutput = {
   join: state,
   search: z.object({ choices: z.array(choice).max(12), cursor: key.nullable() }),
   source: choice,
+  shortcuts: z.array(choice.extend({ saved: z.literal(true).optional() }).nullable()).max(24),
   matches: z.object({ leads: z.array(lead).max(3), cursor: key.nullable() }),
   prepare: z.object({
     recipientId: key,

@@ -295,8 +295,13 @@ it("lets the recipient save a named offer before it disappears", async () => {
   await action(bob, "remove", { key: old.key, version: old.version });
   const source = { offer: offerId, pull: terms.give[0].secretPullId };
   expect(await action(carol, "source", source)).toBeNull();
-  const handle = await action<Choice>(bob, "source", source);
+  expect(await action(carol, "shortcuts", { targets: [source] })).toEqual([null]);
+  const [handle] = await action<Choice[]>(bob, "shortcuts", { targets: [source] });
+  expect(handle.label).toBe("Sammi");
   await action(bob, "add", { key: handle.key });
+  expect(await action(bob, "shortcuts", { targets: [source] })).toEqual([
+    { key: (await read(bob)).items[0].key, label: "Sammi", saved: true },
+  ]);
   await sql("update public.trade_offers set status='cancelled',resolved_at=now()");
   expect((await read(bob)).items[0].label).toBe("Sammi · Saved from Trade");
   expect(await action(bob, "source", source)).toBeNull();
@@ -319,16 +324,19 @@ it("approves only the reviewed snapshot, revokes stale handles and honors hidden
   });
   expect(await read(alice)).toBeNull();
 });
-it("excludes commitments on either tray and never substitutes a different copy", async () => {
-  const { terms } = await pair();
-  await sql(
-    "insert into public.market_listings(seller_id,kind,secret_pull_id,price) values($1,'secret',$2,1)",
-    [alice, terms.give[0].secretPullId],
-  );
-  expect(await action(alice, "prepare", { key: terms.key })).toBeNull();
-  expect((await page(bob)).leads[0].get).toBeNull();
-  expect(await action(alice, "send", terms)).toBeNull();
-});
+it.each(["give", "want"] as const)(
+  "excludes commitments on the %s tray and never substitutes a different copy",
+  async (side) => {
+    const { terms } = await pair();
+    await sql(
+      "insert into public.market_listings(seller_id,kind,secret_pull_id,price) values($1,'secret',$2,1)",
+      [side === "give" ? alice : bob, terms[side][0].secretPullId],
+    );
+    expect(await action(alice, "prepare", { key: terms.key })).toBeNull();
+    expect((await page(side === "give" ? bob : alice)).leads[0].get).toBeNull();
+    expect(await action(alice, "send", terms)).toBeNull();
+  },
+);
 it("matches a broad watch without publishing unindexed titles and expires roster consent", async () => {
   await action(alice, "surprise");
   await action(alice, "join");
@@ -336,7 +344,7 @@ it("matches a broad watch without publishing unindexed titles and expires roster
   const x = await print("Unindexed");
   await give(bob, x, false);
   const { leads } = await page(alice);
-  expect(JSON.stringify(leads)).not.toMatch(/Unindexed|art_path|secretCardId/);
+  expect(JSON.stringify(leads)).not.toMatch(/Unindexed|art_path|secretCardId/u);
   expect(await action(alice, "prepare", { key: leads[0].key })).toMatchObject({
     want: { label: "Unindexed" },
   });
@@ -404,4 +412,15 @@ it("retires an unsent handle when status wins a race with a delayed Send", async
   expect(await action(alice, "outcome", { key: terms.key })).toEqual({ offerId: null });
   expect(await action(alice, "send", terms)).toBeNull();
   expect(await one("select count(*)::int r from public.trade_offers")).toBe(0);
+});
+
+it("serializes a concurrent status check against Send", async () => {
+  const { terms } = await pair();
+  const scope = (await read(alice)).scope;
+  const [outcome, send] = await together<{ offerId: string | null } | null>(
+    [query, [alice, { action: "outcome", scope, key: terms.key }]],
+    [query, [alice, { action: "send", scope, ...terms }]],
+  );
+  expect(outcome).toEqual({ offerId: send?.offerId ?? null });
+  expect(await one("select count(*)::int r from public.trade_offers")).toBe(send ? 1 : 0);
 });

@@ -45,7 +45,9 @@ it("isolates devices, accounts and pull consent, stops before ambiguous sends ca
       () => now,
     );
   for (const invalid of [
-    { actor: "two", installation: "b" },
+    { actor: "two" },
+    { installation: "b" },
+    { consent: "old" },
     { session: "old" },
     { category: "pull" as const },
     { project: "wrong" },

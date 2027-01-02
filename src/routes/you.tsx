@@ -1,4 +1,4 @@
-import { PausedWishlist } from "@/components/wishlist";
+import { PausedWishlist } from "@/components/wish-line";
 import { CommunityEntry, PausedSharing } from "@/components/community-entry";
 import { useCommunity } from "@/hooks/use-community";
 import type { Summary } from "@/lib/community";

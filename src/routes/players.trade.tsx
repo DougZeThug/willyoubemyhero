@@ -190,17 +190,17 @@ function TradePage() {
   const review = useBackStep("matchedReview", () => {
     if (finishing.current) {
       finishing.current = false;
-      void navigate({ to: ".", search: {}, replace: true });
+      navigate({ to: ".", search: {}, replace: true });
     }
   });
   function leaveSent() {
     if (router.history.location.state.matchedReview) {
       finishing.current = true;
       review.back();
-    } else void navigate({ to: ".", search: {}, replace: true });
+    } else navigate({ to: ".", search: {}, replace: true });
   }
   const [owner, bindOwner] = useState(wishes.owner);
-  const suspended = !!draft && owner === wishes.owner && wishes.suspended;
+  const suspended = Boolean(draft) && owner === wishes.owner && wishes.suspended;
   const current = suspended
     ? draft
     : draft && draft.scope === wishes.state?.scope && wishes.state.available && wishes.state.joined
@@ -210,7 +210,7 @@ function TradePage() {
   const [wasOpen, setWasOpen] = useState(builderOpen);
   if (builderOpen !== wasOpen) {
     setWasOpen(builderOpen);
-    if (!builderOpen) seed(undefined);
+    if (!builderOpen) seed(() => undefined);
   }
   if (builderOpen && draft && !current) seed(null);
   const [unresolved, setUncertain] = useSendOutcome(me);
@@ -224,7 +224,10 @@ function TradePage() {
         setHighlightId(result.offerId);
         leaveSent();
         await refreshMine();
-      } else seed(null);
+      } else {
+        seed(null);
+        toast.error("No offer was sent. Check matches again.");
+      }
       setUncertain(null);
     } catch {
       // A failed status check never retries a write.
@@ -234,7 +237,7 @@ function TradePage() {
     if (uncertain || !wishOpen || d.scope !== wishes.state?.scope) return;
     bindOwner(wishes.owner);
     seed(d);
-    void navigate({ to: ".", search: { make: 1 }, resetScroll: false, replace: true });
+    navigate({ to: ".", search: { make: 1 }, resetScroll: false, replace: true });
   }
   const wishOpen = wishlist === 1 && !builderOpen && !intent && !waitingAsk;
   const reading =
@@ -312,7 +315,7 @@ function TradePage() {
   const gainOf: GainOf = (item, leaving) => gainOver(item, mineOf(item)?.best, leaving);
 
   function openBuilder() {
-    seed(undefined);
+    seed(() => undefined);
     void navigate({ to: ".", search: (old) => ({ ...old, make: 1 as const }) });
   }
 
@@ -657,7 +660,7 @@ function TradePage() {
           focus={focus && focus.scope === wishes.state?.scope ? focus.focus : undefined}
           close={() => {
             if (canGoBack) router.history.back();
-            else void navigate({ to: ".", search: {}, replace: true });
+            else navigate({ to: ".", search: {}, replace: true });
           }}
         />
       )}
@@ -672,7 +675,7 @@ function TradePage() {
       {uncertain && !suspended && (
         <div role="alert" className="fixed inset-0 z-50 bg-ink p-6">
           Couldn’t confirm whether your offer was sent.
-          <button className="nf-btn" onClick={() => void reconcile(uncertain)}>
+          <button className="nf-btn" onClick={() => reconcile(uncertain)}>
             Check Sent
           </button>
         </div>
@@ -680,7 +683,7 @@ function TradePage() {
       {builderOpen && suspended && (
         <div role="status" className="fixed inset-0 z-50 bg-ink p-6">
           {offline ? "Connect to check matches" : "Checking this trade…"}
-          <button onClick={() => void wishes.retry()}>Try again</button>
+          <button onClick={() => wishes.retry()}>Try again</button>
           <button onClick={closeBuilder}>Back</button>
         </div>
       )}

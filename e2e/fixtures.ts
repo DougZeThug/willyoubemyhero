@@ -294,6 +294,7 @@ export const DEFAULT_RESPONSES: Responses = {
   // pullDevice endpoint stay unmatched until the specific test expects them.
   getCommunitySummary: null,
   communityRequest: null,
+  getWishlistState: null,
   wishlistRequest: null,
   getPullSummary: null,
   getPullHistory: null,

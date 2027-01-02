@@ -196,7 +196,11 @@ export function PackReceipt({
                     {wishDay && (
                       <WishInterest
                         day={wishDay}
-                        slot={stand.now === "held" ? i : -1}
+                        slot={
+                          stand.now === "held" || stand.now === "offer" || stand.now === "market"
+                            ? i
+                            : -1
+                        }
                         leave={() => {
                           if (line.current) leaveLine(lineName(stand), line.current);
                         }}

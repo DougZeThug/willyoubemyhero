@@ -32,13 +32,13 @@ it("keeps an empty account private until the collector deliberately joins", () =
   const request = show(0);
   expect(screen.getByRole("button", { name: "Add cards" })).toBeEnabled();
   fireEvent.click(screen.getByRole("button", { name: "Find trades" }));
-  expect(screen.getByText(/No offer is sent/)).toBeVisible();
+  expect(screen.getByText(/No offer is sent/u)).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "Keep private" }));
   expect(request).not.toHaveBeenCalled();
 });
 it("explains the cap and keeps removal available", () => {
   show(8);
-  expect(screen.getByText(/Your wishlist is full/)).toBeVisible();
+  expect(screen.getByText(/Your wishlist is full/u)).toBeVisible();
   expect(screen.getAllByRole("button", { name: /Remove Hero/ })).toHaveLength(8);
   expect(screen.queryByRole("button", { name: "Add" })).toBeNull();
 });
@@ -58,4 +58,15 @@ it("keeps a versioned wish until removal is explicitly confirmed", async () => {
     version: "0",
     scope: "scope",
   });
+});
+
+it("keeps keyboard focus inside the decision and restores Remove on Keep", () => {
+  show(1);
+  const remove = screen.getByRole("button", { name: "Remove Hero 0" });
+  remove.focus();
+  fireEvent.click(remove);
+  const keep = screen.getByRole("button", { name: "Keep" });
+  expect(keep).toHaveFocus();
+  fireEvent.click(keep);
+  expect(screen.getByRole("button", { name: "Remove Hero 0" })).toHaveFocus();
 });

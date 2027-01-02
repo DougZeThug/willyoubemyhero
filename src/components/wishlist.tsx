@@ -1,3 +1,4 @@
+import { shortcut as loadShortcut } from "@/hooks/wish-shortcuts";
 import { Matches, Opportunity, type MatchProps } from "./wish-matches";
 import { useState, useEffect, useRef } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -8,7 +9,7 @@ import type { WishState, WishInput } from "@/lib/wishlist";
 import { useWishlist, type Wishes } from "@/hooks/use-wishlist";
 import { useBackStep } from "@/hooks/use-back-step";
 import { Drawer, DrawerContent, DrawerTitle, DrawerDescription } from "./ui/drawer";
-import { LineButton, LineLink } from "./line-row";
+import { LineButton } from "./line-row";
 import { MascotPose } from "./brand/brand-art";
 import { SealedBack } from "./pack-card-back";
 
@@ -18,28 +19,7 @@ const privacy = "Only you can see your list until you turn on matching.";
 const surprise = "Any special card I’m missing";
 const retry = "Couldn’t check for trades";
 
-export function WishLine({ state, className }: { state: WishState; className?: string }) {
-  const detail = state.pending
-    ? "Check after your pack"
-    : state.fresh
-      ? "A card on your wishlist is available."
-      : (state.detail ??
-        (!state.live
-          ? "Matching paused"
-          : state.items.length
-            ? `${state.items.length} of 8 saved${state.joined ? "" : " · Matching off"}`
-            : "Find a card or follow a set"));
-  return (
-    <LineLink
-      to="/players/trade"
-      search={{ wishlist: 1 }}
-      icon={<Bookmark className="text-violet" />}
-      title="Wishlist"
-      detail={detail}
-      className={className}
-    />
-  );
-}
+export { WishLine } from "./wish-line";
 
 function useChange(wishes: Wishes) {
   const [message, say] = useState("");
@@ -76,6 +56,16 @@ function RemoveWish({
   change: ReturnType<typeof useChange>["change"];
 }) {
   const [confirmed, confirmItem] = useState<string | null>(null);
+  const focus = useRef<HTMLButtonElement>(null);
+  const changed = useRef(false);
+  function toggle(version: string | null) {
+    changed.current = true;
+    confirmItem(version);
+  }
+  useEffect(() => {
+    if (changed.current) focus.current?.focus();
+    changed.current = false;
+  }, [confirmed]);
   if (confirmed === item.version)
     return (
       <div className="flex flex-wrap items-center gap-2">
@@ -94,10 +84,11 @@ function RemoveWish({
           Confirm removal
         </button>
         <button
+          ref={focus}
           className="min-h-11 px-2"
           type="button"
           disabled={busy}
-          onClick={() => confirmItem(null)}
+          onClick={() => toggle(null)}
         >
           Keep
         </button>
@@ -107,10 +98,11 @@ function RemoveWish({
     <button
       type="button"
       disabled={busy}
+      ref={focus}
       aria-label={shortcut ? undefined : `Remove ${item.label}`}
       aria-pressed={shortcut ? true : undefined}
       className={shortcut ? "nf-btn nf-btn-outline w-full text-mint" : undefined}
-      onClick={() => confirmItem(item.version)}
+      onClick={() => toggle(item.version)}
     >
       {shortcut && (
         <>
@@ -151,12 +143,12 @@ function MemberShortcut(props: Shortcut) {
     retry: false,
     queryFn: async ({ signal }) => {
       if (!scope) return null;
-      if ("pull" in props) return wishes.request({ action: "source", scope, ...props }, signal);
+      if (!("roster" in props)) return loadShortcut(wishes, scope, props, signal);
       const page = await wishes.request(
         {
           action: "search",
           scope,
-          mode: "collection" in props ? "set" : "card",
+          mode: "card",
           text: "",
           ...props,
         },
@@ -166,9 +158,12 @@ function MemberShortcut(props: Shortcut) {
     },
   });
   if (!scope || !wishes.state) return null;
-  const saved =
-    "roster" in props ? wishes.state.items.find((i) => i.roster === props.roster) : null;
-  const choice = result.isError ? null : result.data;
+  const row = result.isError ? null : result.data;
+  const existing = row && "saved" in row && row.saved;
+  const saved = wishes.state.items.find((i) =>
+    "roster" in props ? i.roster === props.roster : existing && i.key === row.key,
+  );
+  const choice = existing ? null : row;
   if (!choice && !saved && !message) return null;
   return (
     <div className="mt-2 text-body">
@@ -599,8 +594,4 @@ function SettingsPage({
       </button>
     </>
   );
-}
-export function PausedWishlist() {
-  const { state } = useWishlist(true);
-  return state && !state.live ? <WishLine state={state} /> : null;
 }
