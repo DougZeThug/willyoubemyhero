@@ -12,7 +12,7 @@ export function WishInterest({
   slot: number;
   leave: () => void;
 }) {
-  const { state, request, id } = useWishlist();
+  const { state, request, id } = useWishlist(true);
   const scope = state?.live ? state.scope : null;
   const qc = useQueryClient();
   const result = useQuery({

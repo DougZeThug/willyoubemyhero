@@ -135,12 +135,13 @@ export function WishShortcut(props: Shortcut) {
   ) : null;
 }
 function MemberShortcut(props: Shortcut) {
-  const wishes = useWishlist();
+  const wishes = useWishlist(true);
   const scope = wishes.state?.live && !wishes.state.pending ? wishes.state.scope : null;
   const { change, busy, message } = useChange(wishes);
   const result = useQuery({
     queryKey: ["wishlist", wishes.id, scope, props],
     enabled: Boolean(scope),
+    refetchInterval: 45000,
     gcTime: 0,
     retry: false,
     queryFn: async ({ signal }) => {
@@ -162,7 +163,7 @@ function MemberShortcut(props: Shortcut) {
   if (!scope || !wishes.state) return null;
   const saved =
     "roster" in props ? wishes.state.items.find((i) => i.roster === props.roster) : null;
-  const choice = result.data;
+  const choice = result.isError ? null : result.data;
   if (!choice && !saved && !message) return null;
   return (
     <div className="mt-2 text-body">
@@ -599,6 +600,6 @@ function SettingsPage({
   );
 }
 export function PausedWishlist() {
-  const { state } = useWishlist();
+  const { state } = useWishlist(true);
   return state && !state.live ? <WishLine state={state} /> : null;
 }
