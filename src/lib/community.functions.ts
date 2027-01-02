@@ -16,3 +16,18 @@ export const communityRequest = createServerFn({ method: "POST" })
     noStore();
     return runCommunityRequest(session, data);
   });
+
+// Keep the frequent entry-point read separate from the command dispatcher.
+// A caller cannot submit a mutation through a get* operation.
+export const getCommunitySummary = createServerFn({ method: "POST" })
+  .validator((input: unknown) => {
+    const parsed = communityInput.safeParse(input);
+    if (!parsed.success || parsed.data.action !== "summary")
+      throw new Error("Invalid community request");
+    return parsed.data;
+  })
+  .handler(async ({ data }) => {
+    const session = await requireMemberSession();
+    noStore();
+    return runCommunityRequest(session, data);
+  });

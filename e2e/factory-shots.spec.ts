@@ -653,7 +653,10 @@ function communityScene(): Scene {
           secretSlot({ card: { ...SECRET_CARD, tier: "mythic" } }),
         ]),
       );
-      if (LABEL === "after") server.set("communityRequest", answer);
+      if (LABEL === "after") {
+        server.set("getCommunitySummary", answer);
+        server.set("communityRequest", answer);
+      }
     },
     async act(page) {
       // A walkthrough includes several different routes and drawers.

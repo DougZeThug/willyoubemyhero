@@ -141,13 +141,13 @@ export function CommunityPreview({
     submit(
       () => request({ action: "post", token }),
       (story) => {
-        if (!story) {
+        if (story) {
+          step.back();
+          button.current?.focus({ preventScroll: true });
+          onPosted(story);
+        } else {
           setError("This preview has expired. Cancel and preview again.");
-          return;
         }
-        step.back();
-        button.current?.focus({ preventScroll: true });
-        onPosted(story);
       },
       "Couldn’t confirm your post. Try again.",
     );
@@ -286,7 +286,7 @@ export function ReactionPicker({
         settle(result);
         if (!result?.reaction) return;
         if (result.reaction.choice !== choice) {
-          show(undefined);
+          show({ choice: result.reaction.choice ?? "cheer", version: result.reaction.version });
           setError("Your reaction changed elsewhere. Check it and try again.");
         } else if (choice) setSuccess(true);
         else close();

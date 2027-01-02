@@ -292,6 +292,7 @@ export const DEFAULT_RESPONSES: Responses = {
   getStreakHistory: [],
   // Disabled unless the scene opts in. Pull writes and the mixed read/write
   // pullDevice endpoint stay unmatched until the specific test expects them.
+  getCommunitySummary: null,
   communityRequest: null,
   getPullSummary: null,
   getPullHistory: null,

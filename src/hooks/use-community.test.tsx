@@ -6,7 +6,7 @@ import { createQueryWrapper } from "@/test/query";
 import { useCommunity, useFreshThrough } from "./use-community";
 
 const rpc = vi.hoisted(() => vi.fn());
-vi.mock("@/lib/community.functions", () => ({ communityRequest: rpc }));
+vi.mock("@/lib/community.functions", () => ({ communityRequest: rpc, getCommunitySummary: rpc }));
 vi.mock("@tanstack/react-start", () => ({ useServerFn: (fn: unknown) => fn }));
 vi.mock("./use-account", () => ({ useAuthUser: () => ({ user: null, loading: false }) }));
 afterEach(() => {

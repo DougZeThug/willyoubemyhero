@@ -2,7 +2,7 @@ import { beforeEach, describe, it, expect, vi } from "vitest";
 import { callServerFn, memberHeaders, guestHeaders } from "@/test/server-fn";
 import { createSupabaseMock } from "@/test/supabase-mock";
 import { signGuestToken, signMemberToken } from "./session.server";
-import { communityRequest } from "./community.functions";
+import { communityRequest, getCommunitySummary } from "./community.functions";
 import type { CommunityInput } from "./community";
 
 let db = createSupabaseMock();
@@ -49,8 +49,23 @@ describe("member-only community", () => {
       { ...headers, origin: "https://other.example" },
     ]) {
       await expect(request(data, h)).rejects.toThrow();
+      if (data.action === "summary")
+        await expect(callServerFn(getCommunitySummary, { data, headers: h })).rejects.toThrow();
     }
     expect(db.client.rpc).not.toHaveBeenCalled();
+  });
+  it("will not dispatch a write or accept an actor through the summary read", async () => {
+    for (const data of [{ action: "withdraw" }, { action: "summary", participantId: viewer }]) {
+      await expect(callServerFn(getCommunitySummary, { data, headers })).rejects.toThrow(
+        "Invalid community request",
+      );
+    }
+    expect(db.client.rpc).not.toHaveBeenCalled();
+    db = createSupabaseMock({ "rpc.community_request": { data: null } });
+    await expect(
+      callServerFn(getCommunitySummary, { data: { action: "summary" }, headers }),
+    ).resolves.toBeNull();
+    expect(db.rpcCalls("community_request")).toHaveLength(1);
   });
   it("rejects forged evidence, unbounded cursors and unknown choices", async () => {
     for (const data of [

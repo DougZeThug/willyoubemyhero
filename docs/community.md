@@ -27,7 +27,7 @@ FROM pg_roles WHERE rolname IN ('anon','authenticated','service_role');
 
 Expect three false switches, null start and pilot, no approvals, no publications, no tables without RLS and no schema access. Only service_role may execute the public RPC among those roles. Keep community outside exposed schemas, Realtime and browser clients. Verify Stage 1 in-app status independently. Inspect the deployed server bindings for `PULL_PUSH_ENABLED` and provider verification separately with the delivery guide. Do not change either to roll out or stop this feature.
 
-The single POST uses the verified pass and issuance time and verifies any Supabase bearer. Private, no-store responses are validated against the allowlist in `src/lib/community.ts`. Reject cross-origin browser calls. Exclude server functions from worker/CDN caches, recording and request-body logging. Inspect the deployed worker and network separately. Never put a key in a URL. The Vault SSR allowlist stays unchanged.
+Both POST handlers use the verified pass and issuance time and verify any Supabase bearer. The read-only getCommunitySummary accepts only the summary action. Private, no-store responses are validated against the allowlist in `src/lib/community.ts`. Reject cross-origin browser calls. Exclude server functions from worker/CDN caches, recording and request-body logging. Inspect the deployed worker and network separately. Never put a key in a URL. The Vault SSR allowlist stays unchanged.
 
 ## Which deals qualify
 

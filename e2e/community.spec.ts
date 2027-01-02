@@ -109,6 +109,7 @@ test("a deliberate post, two responses and withdrawal across three member sessio
       viewport: { width: 390, height: 844 },
     });
     const mock = await stubServerFns(phone);
+    mock.set("getCommunitySummary", handler(name));
     mock.set("communityRequest", handler(name));
     if (name === "ryan") {
       mock.set("getPackStatus", {
@@ -129,6 +130,7 @@ test("a deliberate post, two responses and withdrawal across three member sessio
   try {
     await identify(page, "ryan");
     await page.emulateMedia({ reducedMotion: "reduce" });
+    server.set("getCommunitySummary", handler("ryan"));
     server.set("communityRequest", handler("ryan"));
     server.set("openPack", packResponse(cards));
     await page.goto("/players/pack");
@@ -206,5 +208,9 @@ test("a deliberate post, two responses and withdrawal across three member sessio
 test("a direct guest visit has an exit and no community request", async ({ page, server }) => {
   await page.goto("/community");
   await expect(page.getByRole("link", { name: "Back to You" })).toHaveAttribute("href", "/you");
-  expect(server.calls.some((name) => name.includes("communityRequest"))).toBe(false);
+  expect(
+    server.calls.some(
+      (name) => name.includes("communityRequest") || name.includes("getCommunitySummary"),
+    ),
+  ).toBe(false);
 });

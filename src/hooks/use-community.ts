@@ -6,7 +6,7 @@ import { useDocumentVisible } from "./use-document-visible";
 import { isOnlineNow, useIsOnline } from "./use-online";
 import { useAccountSyncState } from "@/lib/account-sync-state";
 import { getMemberToken, useMemberSession, type MemberSession } from "@/lib/member-token";
-import { communityRequest } from "@/lib/community.functions";
+import { communityRequest, getCommunitySummary } from "@/lib/community.functions";
 import type { CommunityInput, CommunityOutput } from "@/lib/community";
 import { communitySummaryKey } from "@/lib/query-keys";
 
@@ -77,6 +77,7 @@ function useCommunitySession() {
 export function useCommunity() {
   const { active, id, session, online, waiting } = useCommunitySession();
   const call = useServerFn(communityRequest);
+  const readSummary = useServerFn(getCommunitySummary);
   const qc = useQueryClient();
   const request = useCallback(
     async <A extends CommunityInput>(data: A, signal?: AbortSignal) => {
@@ -87,23 +88,24 @@ export function useCommunity() {
         isOnlineNow() &&
         getMemberToken() === active.token;
       if (!current()) throw new Error("Session changed");
-      const response = await call({
-        data,
-        signal,
-        // Account lookup in start.ts is asynchronous. A replacement pass,
-        // even for the same participant, cannot authorize the old tap.
-        fetch: (url, options) => {
-          if (!current()) throw new Error("Session changed");
-          return fetch(url, options);
-        },
-      });
+      // Account lookup in start.ts is asynchronous. A replacement pass,
+      // even for the same participant, cannot authorize the old tap.
+      const checkedFetch: typeof fetch = (url, options) => {
+        if (!current()) throw new Error("Session changed");
+        return fetch(url, options);
+      };
+      const options = { signal, fetch: checkedFetch };
+      const response =
+        data.action === "summary"
+          ? await readSummary({ ...options, data: { action: "summary" } })
+          : await call({ ...options, data });
       if (!current()) throw new Error("Session changed");
       if (!["list", "summary", "sharing", "preview"].includes(data.action))
         qc.invalidateQueries({ queryKey: communitySummaryKey(id) });
       // The server chooses and validates the output schema by this discriminant.
       return response as CommunityOutput[A["action"]] | null;
     },
-    [active, call, id, qc],
+    [active, call, id, qc, readSummary],
   );
   const query = useQuery({
     queryKey: communitySummaryKey(id),
