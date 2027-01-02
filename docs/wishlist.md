@@ -2,6 +2,18 @@
 
 Everything starts off. No seed, live verifier, scheduler, provider credentials or deployment is part of this change. Work through this guide first with a disposable database and synthetic verified volunteers. The SQL below is for the database owner in a restricted console. Never give a browser, anonymous role or member direct access. Treat the mapping report and pilot IDs as private.
 
+## Manage Stage 3 in the app
+
+After 0019, apply the reviewed 0020_wishlist_management migration through the normal deployment process. It adds a revision and a service-only management function. It leaves switch values and the pilot unchanged. On a fresh install, verify all four switches are off and the pilot is empty.
+
+Sign in with your named admin account and open **Menu → Admin console → Features**. The existing link on **You** also works. A shared event PIN still opens event tools. Feature Management requires an active event, a signed-in admin and a matching account-bound console session. If you previously used the PIN, lock the console, leave the page and reopen it while signed in. If verification fails, refresh after checking access and the migration. A failed read is never proof of a pause.
+
+1. Check **Pilot setup**. If necessary, use **Event → Navigation** to check Trade visibility. Keep all switches off while preparing the pilot.
+2. Choose consenting **Pilot members**, review the group and confirm. Changing the group rotates the audience, resets matching consent and retires previous approvals and dependent wishes. Merely reordering the same members changes nothing.
+3. Open **Print & set approvals**. Review each released print, including its collection and identifier. **Searchable names** discloses the reviewed display names even without spares. **Set matching** approves a separate label and the selected set membership only. Review Hero Art explicitly across collections. Exclude any uncertain print. Review the audience and selection before publishing. Revoke a label to withdraw that permission and remove dependent wishes.
+4. After independent approval, turn on **Private wishlists**, then **Trade matching**, then **In-app notices**. Each change needs confirmation. Members opt in separately. The operator must still arrange the sweep below for background evaluation. **Device alerts** stays locked until a separate targeting review and implementation. No scheduler or provider is configured by this screen.
+5. Turning off an earlier step pauses dependent steps. **Pause all** shuts down all four features and cancels unsent work while keeping saved wishes, sent offers and settlement protections intact. Refresh to verify. A stale confirmation from another tab cannot restart the pilot. If the console is unavailable use the owner recovery procedure below.
+
 ## Verify the installation
 
 1. Confirm the Drizzle journal places 0018_wishlist after 0017_noop_apply_community and that the new snapshot points to 0017. Apply through the normal reviewed migration path only. The test cluster replays the older Supabase history, skips the three mirrored activity, delivery and Community migrations, then reads the journal from 0012. No mirror of 0018 is needed.
@@ -26,7 +38,7 @@ Configure the consenting verified audience first. No wildcard is supported. Rota
 
 ```sql
 update wishlist.rollout set core=false, matching=false, notices=false, delivery=false,
- audience=gen_random_uuid(), pilot=array['<member-uuid>'::uuid,'<second-member-uuid>'::uuid];
+ audience=gen_random_uuid(), pilot=array['<member-uuid>'::uuid,'<second-member-uuid>'::uuid] where singleton;
 select id,label from public.secret_collections where active order by id;
 select id,name,collection from wishlist.specials() order by collection,name,id;
 ```
@@ -58,12 +70,12 @@ Changed titles, changed membership, missing art, future launches and inactive re
 Run one step at a time with separate sign-off. Verify an empty account, a complete roster and a collector with only spares. Compare with Community and private pulls independently off and on. Test both installation orders on isolated copies when a peer migration changes.
 
 ```sql
-update wishlist.rollout set core=true;
+update wishlist.rollout set core=true where singleton;
 -- Verify private saves on two phones, removal and direct access while Trade is hidden.
-update wishlist.rollout set matching=true;
+update wishlist.rollout set matching=true where singleton;
 -- Each volunteer must choose Find trades and Turn on matching.
 select count(*) as enrolled from wishlist.enrolled;
-update wishlist.rollout set notices=true;
+update wishlist.rollout set notices=true where singleton;
 select wishlist.sweep(25);
 ```
 
@@ -72,10 +84,10 @@ Only the original dealer's acknowledged daily revision can generate the receipt 
 If matching, art, ownership, keeper protection or contact is unsafe, stop matching and delivery immediately. For a notice-only incident pause notices and delivery. Pause core if the issue concerns discovery or saves. Members with private data can open /players/trade?wishlist=1 to withdraw or remove. Do not rewind the pack, delete inventory, alter pending offers, stop Community or disable private pulls. Keep the settlement guard installed. Investigate in a restricted console without logging names, handles or payloads. Re-enable only after independent verification and renewed review.
 
 ```sql
-update wishlist.rollout set delivery=false, notices=false, matching=false;
+update wishlist.rollout set delivery=false, notices=false, matching=false where singleton;
 update wishlist.outbox set status='cancelled' where status in ('ready','claimed');
 -- For a discovery incident as well
-update wishlist.rollout set core=false;
+update wishlist.rollout set core=false where singleton;
 ```
 
 ## Availability and retention

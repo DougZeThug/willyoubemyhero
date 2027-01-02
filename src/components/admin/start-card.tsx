@@ -42,15 +42,17 @@ export function StartCard({
   return (
     <Card>
       <CardContent className="p-4 sm:p-5">
-        <h2 className="nf-heading mb-3 text-section">Send next athlete</h2>
-        <div className="mb-3 flex items-center gap-2 rounded-md border border-line bg-primary/[0.06] px-3 py-2">
+        <h3 className="nf-heading flex flex-wrap items-baseline justify-between gap-2 mb-3 text-section">
+          Send next athlete<span className="nf-mark text-mint">{queued.length} in queue</span>
+        </h3>
+        <div className="mb-3 flex flex-wrap items-center gap-2 rounded-md border border-line bg-primary/[0.06] px-3 py-2">
           <Radio
             className={cn(
               "h-4 w-4 shrink-0",
               slot.onClock ? "motion-safe:animate-pulse text-primary" : "text-muted-foreground",
             )}
           />
-          <div className="min-w-0 flex-1">
+          <div className="min-w-[7rem] flex-1">
             <div className="text-label text-muted-foreground">
               {slot.onClock ? "On the clock" : "Up next on the crowd screens"}
             </div>
@@ -79,6 +81,7 @@ export function StartCard({
             return (
               <button
                 key={p.id}
+                aria-pressed={sel}
                 onClick={() => onSelect(p.participant_id)}
                 className={cn(
                   "flex w-full items-center gap-3 px-3 py-2 text-left transition",
@@ -119,7 +122,7 @@ export function StartCard({
             React's click event. This card seeds the selection above instead, so
             it has nothing to pass. */}
         <Button
-          className="mt-3 w-full"
+          className="mt-3 w-full rounded-xl font-bold"
           size="lg"
           disabled={!selectedParticipantId}
           onClick={() => onStart()}

@@ -298,7 +298,7 @@ const SPECIAL_PACK = {
 };
 
 /** The January pack as Admin lists it: five cards, one of them promised from the party. */
-const LAUNCH_PACK = { day: "2999-01-01", cardCount: 5, promisedSet: "party", sets: ["party", "pets"], title: "Happy New Year", heldUntil: "2999-01-01T05:01:00Z" }; // prettier-ignore
+const LAUNCH_PACK = { day: "2999-01-01", cardCount: 5, promisedSet: "party", promisedCount: 1, sets: ["party", "pets"], title: "Happy New Year", heldUntil: "2999-01-01T05:01:00Z" }; // prettier-ignore
 const launchPlan = (pack: object) => ({ ready: true, goesLiveAt: "2999-01-01T05:01:00Z", backUrl: BACK_URL, packs: [{ ...LAUNCH_PACK, ...pack }], films: { players: ["ep-alice"], secrets: 11 } }); // prettier-ignore
 
 /** The switch, with cards waiting behind it, and the box that takes a zip of new ones. */
@@ -331,6 +331,7 @@ const CARD_LAUNCH = {
     server.set("getOwnershipAudit", { players: [], stranded: [] });
   },
   ready: async (page: Page) => {
+    await openCards(page);
     await expect(page.getByText(/^3 cards are waiting/)).toBeVisible({ timeout: 40_000 });
   },
   act: async (page: Page) => {
@@ -1045,7 +1046,59 @@ function wishlistScene(): Scene {
   };
 }
 
+async function openCards(page: Page) {
+  await expect(page.getByRole("heading", { name: "Timing Console" })).toBeVisible({
+    timeout: 40000,
+  });
+  const cards = page
+    .getByRole("navigation", { name: "Admin tools" })
+    .getByRole("button", { name: "Cards" });
+  if (await cards.count()) await cards.click();
+}
+const managementScene: Scene = {
+  name: "admin-home",
+  path: "/admin",
+  admin: true,
+  signedIn: true,
+  arrange(server) {
+    CARD_LAUNCH.arrange(server);
+    server.set("getWishlistManagement", {
+      core: false,
+      matching: false,
+      notices: false,
+      delivery: false,
+      revision: EVENT_ID,
+      trade: true,
+      installed: true,
+      pilot: [],
+      members: [],
+      prints: [],
+      labels: [],
+    });
+  },
+  ready: async (page) => {
+    await expect(page.getByRole("heading", { name: "Timing Console" })).toBeVisible({
+      timeout: 40000,
+    });
+  },
+};
 const SCENES: Scene[] = [
+  managementScene,
+  {
+    ...managementScene,
+    name: "admin-features",
+    act: async (page) => {
+      const button = page
+        .getByRole("navigation", { name: "Admin tools" })
+        .getByRole("button", { name: "Features" });
+      if (await button.count()) {
+        await button.click();
+        await expect(page.getByRole("switch", { name: "Private wishlists" })).toBeVisible({
+          timeout: 40000,
+        });
+      }
+    },
+  },
   {
     name: "wishlist-guest",
     member: false,
@@ -1406,6 +1459,7 @@ const SCENES: Scene[] = [
       server.set("getOwnershipAudit", { players: [], stranded: [] });
     },
     ready: async (page) => {
+      await openCards(page);
       // Not until the list is in: there is no art to download before that.
       await expect(page.getByRole("button", { name: "Download art" })).toBeEnabled({ timeout: 40_000 }); // prettier-ignore
     },
@@ -1722,7 +1776,7 @@ test.describe("factory screenshots", () => {
       // prettier-ignore
       test(`${scene.name} @ ${vp.name}`, async ({ browser }) => {
         // A scene that cannot reach its state should fail fast.
-        test.setTimeout(["community","wishlist"].includes(scene.name) ? 480_000 : 60_000);
+        test.setTimeout(["community","wishlist","admin-home","admin-features"].includes(scene.name) ? 480_000 : 60_000);
         const reducedMotion = scene.motion ? "no-preference" : "reduce";
         const context = await browser.newContext(
           vp.phone
@@ -1756,7 +1810,7 @@ test.describe("factory screenshots", () => {
         if (scene.admin) {
           await page.addInitScript(
             (token) => localStorage.setItem("wwbh:admin-token", token),
-            `${EVENT_ID}.${Date.now() + 60 * 60_000}.signature`,
+            `${scene.signedIn ? "a.00000000-0000-4000-8000-0000000000aa." : ""}${EVENT_ID}.${Date.now() + 60 * 60_000}.signature`,
           );
           // The console's own reads, which no other scene makes.
           server.allowUnmatched();
