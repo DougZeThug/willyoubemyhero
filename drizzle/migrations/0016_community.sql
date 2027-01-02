@@ -137,7 +137,7 @@ RETURNS boolean LANGUAGE sql STABLE SET search_path=pg_catalog AS $$
   AND NOT EXISTS (
     SELECT FROM unnest(_secrets) x WHERE NOT EXISTS (
       SELECT FROM pull_activity.public_cards() ok JOIN public.secret_cards c ON c.id=ok.id
-      WHERE ok.id=x AND (_trade OR c.weight>0) AND nullif(btrim(c.art_path),'') IS NOT NULL));
+      WHERE ok.id=x AND (_trade OR c.weight>0) AND c.art_path ~ '[^[:space:]]'));
 $$;
 
 -- The original NULL -> cards transition only. The participant lock is already
@@ -380,7 +380,7 @@ BEGIN
   ELSIF TG_TABLE_NAME='event_participants' THEN
     UPDATE community.stories SET hidden='source' WHERE OLD.id=ANY(roster) AND hidden IS NULL;
   ELSIF TG_TABLE_NAME='secret_cards' THEN
-    IF TG_OP='DELETE' OR NOT NEW.active OR nullif(btrim(NEW.art_path),'') IS NULL OR NEW.weight=0
+    IF TG_OP='DELETE' OR NOT NEW.active OR coalesce(NEW.art_path,'') !~ '[^[:space:]]' OR NEW.weight=0
       OR OLD.collection IS DISTINCT FROM NEW.collection OR (to_jsonb(NEW)->>'goes_live_at')::timestamptz>now()
     THEN
       UPDATE community.stories SET hidden='source' WHERE OLD.id=ANY(secrets) AND hidden IS NULL;

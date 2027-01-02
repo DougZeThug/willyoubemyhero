@@ -259,6 +259,7 @@ describe("private deal evidence", () => {
     "UPDATE public.secret_cards SET active=false",
     "UPDATE public.secret_collections SET active=false WHERE id='community-test'",
     "UPDATE public.secret_cards SET art_path=null",
+    "UPDATE public.secret_cards SET art_path=chr(9)||chr(10); UPDATE public.secret_cards SET art_path='restored.webp'",
     "UPDATE public.secret_cards SET art_path='   '; UPDATE public.secret_cards SET art_path='restored.webp'",
     "UPDATE public.collection_trophies SET completed_on=completed_on-1",
     "UPDATE public.collection_trophies SET via='trade'; UPDATE public.collection_trophies SET via='pull'",

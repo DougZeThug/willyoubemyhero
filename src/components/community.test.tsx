@@ -246,6 +246,35 @@ describe("deliberate publication", () => {
     expect(session.request).not.toHaveBeenCalled();
   });
 
+  it("requests one Back if another owner mounts before the browser finishes leaving", async () => {
+    function Recap() {
+      const [visit, setVisit] = useState(1);
+      return (
+        <>
+          <button type="button" onClick={() => setVisit(2)}>
+            Replace owner
+          </button>
+          <CommunityPreview
+            key={visit}
+            preview={{ token: "today", headline: first.headline, kind: first.kind, posted: null }}
+            onPosted={vi.fn()}
+          />
+        </>
+      );
+    }
+    const { history } = mount(Recap);
+    const replace = await screen.findByText("Replace owner");
+    fireEvent.click(screen.getByRole("button", { name: /Post highlight/u }));
+    await dialog();
+    const go = vi.spyOn(history, "go").mockImplementation(() => undefined);
+    fireEvent.click(replace);
+    expect(go).toHaveBeenCalledExactlyOnceWith(-1);
+    go.mockRestore();
+    act(() => history.go(-1));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(session.request).not.toHaveBeenCalled();
+  });
+
   it("never posts on preview, phone Back or Cancel and confirms the original token", async () => {
     const posted = vi.fn();
     const { history } = mount(() => (

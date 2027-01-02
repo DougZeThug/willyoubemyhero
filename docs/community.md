@@ -119,7 +119,7 @@ The [review set](../.factory/evidence/stage2-community/shots/review/compare.md) 
 | [1280 × 800](../.factory/evidence/stage2-community/shots/review/wide.jpg)          | Clubhouse before and after, busy week and picker              |
 | [Wide recap](../.factory/evidence/stage2-community/shots/review/desktop-recap.jpg) | Recap before and after, consent, 200% text                    |
 
-Use the checked-in task in a clean worktree with the repository’s normal test configuration. The runner replaces the task’s shots directory. Inspect the raw journey frames under `shots/after/journey` alongside the paired captures. The linked panels collect selected frames for review. The 390px scene includes the reflow sequence, a 30-story fixture, a late removal and timing from the first automated reaction tap through selection. This measures UI response only. Keep these fixtures in the test runner.
+Use the checked-in task in a clean worktree with the repository’s normal test configuration. The scene-limited run refreshes only the community scene and preserves other files. Check the current run’s output before relying on existing captures. Inspect the raw journey frames under `shots/after/journey` alongside the paired captures. The linked panels collect selected frames for review. The 390px scene includes the reflow sequence, a 30-story fixture, a late removal and timing from the first automated reaction tap through selection. This measures UI response only. Keep these fixtures in the test runner.
 
 ```sh
 FACTORY_SHOT_VIEWPORTS=390 node .claude/factory/shots.mjs stage2-community --scenes community --base d43b6d4028e96030e2cd9c640a580b81826bdf75
