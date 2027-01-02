@@ -1,5 +1,16 @@
 import { afterAll, beforeEach, expect, it } from "vitest";
-import { claim, closeDb, IDS, isDenied, one, seedEvent, sql, together, cardIds } from "./helpers";
+import {
+  claim,
+  newClient,
+  closeDb,
+  IDS,
+  isDenied,
+  one,
+  seedEvent,
+  sql,
+  together,
+  cardIds,
+} from "./helpers";
 const { alice, bob, carol, outsider } = IDS;
 const query =
   "select public.wishlist_request($1,(select created_at from public.member_codes where participant_id=$1),null,$2) as r";
@@ -498,7 +509,33 @@ it("rearms only after a confirmed absence and cancels expired delivery leases", 
   await sql(
     "insert into wishlist.outbox(actor,consent,installation,session_id,project,episode,league_day,expires,lease,until_at,status) select i.actor,i.consent,i.installation,i.session_id,i.project,a.episode,(now() at time zone 'America/New_York')::date,now()+interval '1 hour',gen_random_uuid(),now()-interval '1 second','claimed' from wishlist.installations i join wishlist.availability a using(actor,consent)",
   );
-  expect(await one("select wishlist.consume(id,lease) r from wishlist.outbox")).toBe(false);
+  // Exercise the real lease checks independently of the switch and wall clock.
+  // Simulate local noon only inside this rolled-back, isolated test transaction.
+  // The adapter tests cover the New York quiet hours and DST boundaries.
+  const worker = await newClient();
+  try {
+    await worker.query("begin");
+    await worker.query("update wishlist.rollout set delivery=true");
+    await worker.query(`select set_config('TimeZone',name,true) from pg_timezone_names
+      where extract(hour from now() at time zone name)=12 limit 1`);
+    await worker.query("alter function wishlist.consume(uuid,uuid) set timezone from current");
+    await worker.query("update wishlist.outbox set league_day=current_date");
+    const consume = async () => {
+      const { rows } = await worker.query<{ ok: boolean }>(
+        "select wishlist.consume(id,lease) ok from wishlist.outbox",
+      );
+      expect(rows).toHaveLength(1);
+      return rows[0].ok;
+    };
+    expect(await consume()).toBe(false);
+    await worker.query("update wishlist.outbox set until_at=now()+interval '2 minutes'");
+    expect(await consume()).toBe(true);
+    expect(await consume()).toBe(false);
+  } finally {
+    await worker.query("rollback");
+    await worker.end();
+  }
+  expect(await one("select delivery r from wishlist.rollout")).toBe(false);
   await action(alice, "private");
   expect(await one("select count(*)::int r from wishlist.outbox")).toBe(0);
 });
