@@ -104,3 +104,23 @@ Count each verified opener once per day. A return requires a later foreground vi
 Also report distinct readers over eligible members, readers returning on another day within seven days over first readers with that follow-up, stories reacted to within 24 hours over fully observed stories, and median weekly distinct authors. Record failed deals, completion, accidental posts, confusion, failed withdrawal and days with no activity.
 
 Consider expansion only with zero safety incidents, at least 10 contributors and 50 eligible opener-days per window, a lift of at least five percentage points, three distinct repeat readers and three distinct authors in each pilot week. Extend or call smaller samples inconclusive. For sparse posting investigate eligibility, invitation visibility and sharing comfort. For few reactions test the picker. For flat returns test the Clubhouse cue. This small comparison does not establish cause.
+
+## Synthetic walkthrough
+
+The [review set](../.factory/evidence/stage2-community/shots/review/compare.md) compares the pass with main. The following frames use mocked responses only. The factory resizes the same Chromium page to check the open drawers during reflow. A viewport edge can cut across a scrollable drawer. Check that the remaining actions can be reached by scrolling within the sheet.
+
+| Screen                                                                             | What to inspect                                               |
+| ---------------------------------------------------------------------------------- | ------------------------------------------------------------- |
+| [390px recap](../.factory/evidence/stage2-community/shots/review/recap.jpg)        | Before, after, exact preview, return cue                      |
+| [Reactions](../.factory/evidence/stage2-community/shots/review/reactions.jpg)      | Busy week, selected camera pose, author breakdown, withdrawal |
+| [Quiet and paused](../.factory/evidence/stage2-community/shots/review/week.jpg)    | Empty week, older lead, enrollment off, withdrawal entry      |
+| [320 × 568](../.factory/evidence/stage2-community/shots/review/narrow.jpg)         | Preview, long trader names, picker, 200% text                 |
+| [740 × 360](../.factory/evidence/stage2-community/shots/review/landscape.jpg)      | Short landscape viewport and 200% text                        |
+| [1280 × 800](../.factory/evidence/stage2-community/shots/review/wide.jpg)          | Clubhouse before and after, busy week and picker              |
+| [Wide recap](../.factory/evidence/stage2-community/shots/review/desktop-recap.jpg) | Recap before and after, consent, 200% text                    |
+
+Use an existing local factory task ID and the repository’s normal test configuration. The 390px scene includes the reflow sequence, a 30-story fixture, a late removal and timing from the first automated reaction tap through selection. This measures UI response only. Keep these fixtures in the test runner.
+
+```sh
+FACTORY_SHOT_VIEWPORTS=390 node .claude/factory/shots.mjs "$TASK_ID" --scenes community
+```
