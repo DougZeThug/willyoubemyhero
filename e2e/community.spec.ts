@@ -30,7 +30,7 @@ test("a deliberate post, two responses and withdrawal across three member sessio
   context,
   server,
 }) => {
-  test.setTimeout(150000);
+  test.setTimeout(180000);
   const choices = new Map<string, Choice>();
   let visible = false,
     removed = false,
@@ -96,6 +96,11 @@ test("a deliberate post, two responses and withdrawal across three member sessio
   };
   // Separate storage contexts, with the same intercepted service.
   const browser = context.browser()!;
+  const cards = [
+    rosterSlot("ep-alice"),
+    rosterSlot("ep-bob"),
+    secretSlot({ card: { ...SECRET_CARD, tier: "mythic" } }),
+  ];
   const reader = async (name: string) => {
     const phone = await browser.newPage({
       baseURL: test.info().project.use.baseURL,
@@ -104,6 +109,17 @@ test("a deliberate post, two responses and withdrawal across three member sessio
     });
     const mock = await stubServerFns(phone);
     mock.set("communityRequest", handler(name));
+    if (name === "ryan") {
+      mock.set("getPackStatus", {
+        claimed: true,
+        day: LEAGUE_DAY,
+        openedToday: true,
+        dealable: true,
+        secretsOwned: 0,
+        resetsAt: LEAGUE_DAY + "T04:00:00Z",
+      });
+      mock.set("openPack", packResponse(cards, { fresh: false }));
+    }
     await identify(phone, name);
     return phone;
   };
@@ -113,14 +129,7 @@ test("a deliberate post, two responses and withdrawal across three member sessio
     await identify(page, "ryan");
     await page.emulateMedia({ reducedMotion: "reduce" });
     server.set("communityRequest", handler("ryan"));
-    server.set(
-      "openPack",
-      packResponse([
-        rosterSlot("ep-alice"),
-        rosterSlot("ep-bob"),
-        secretSlot({ card: { ...SECRET_CARD, tier: "mythic" } }),
-      ]),
-    );
+    server.set("openPack", packResponse(cards));
     await page.goto("/players/pack");
     await tearPack(page);
     for (let i = 0; i < 2; i++) {
@@ -139,12 +148,27 @@ test("a deliberate post, two responses and withdrawal across three member sessio
     await page.getByRole("button", { name: "Cancel" }).click();
     await expect(page.getByRole("dialog")).toHaveCount(0);
     expect(posts).toBe(0);
-    await expect(page.getByRole("button", { name: "Share pack" })).toBeEnabled();
+    await page.getByRole("button", { name: "Share pack" }).click();
+    await expect(page.getByRole("dialog", { name: "Share this pack" })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    expect(posts).toBe(0);
     await post.click();
     server.delay("communityRequest", 350);
-    await page.getByRole("dialog").getByRole("button", { name: "Post highlight" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Post highlight" }).dblclick();
     await expect(page.getByRole("link", { name: /View in What’s Happening/ })).toBeVisible();
     expect(posts).toBe(1);
+    const replay = await reader("ryan");
+    try {
+      await replay.goto("/players/pack");
+      await tearPack(replay);
+      await expect(replay.getByText("View in What’s Happening")).toHaveCount(0);
+      await replay.getByRole("button", { name: /reveal all/i }).click();
+      await expect(replay.getByRole("link", { name: /View in What’s Happening/ })).toBeVisible();
+      expect(posts).toBe(1);
+    } finally {
+      await replay.close();
+    }
     const respond = async (phone: Page, label: string) => {
       await phone.getByRole("button", { name: /^(React|Frame it|Sign it) —/ }).click();
       await phone

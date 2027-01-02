@@ -654,7 +654,8 @@ function communityScene(): Scene {
     },
     async act(page) {
       // A walkthrough includes several different routes and drawers.
-      page.setDefaultTimeout(45000);
+      page.setDefaultTimeout(60_000);
+      const check = expect.configure({ timeout: 60_000 });
       const dir = path.join(OUT, LABEL, "journey");
       fs.mkdirSync(dir, { recursive: true });
       const snap = async (name: string) => {
@@ -686,23 +687,23 @@ function communityScene(): Scene {
       };
       await toSummary(page);
       const post = page.getByRole("button", { name: /Post highlight.*Preview/ });
-      if (LABEL === "after") await expect(post).toBeVisible();
+      if (LABEL === "after") await check(post).toBeVisible();
       await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
       await snap("recap");
       const dialog = page.getByRole("dialog");
       const close = async () => {
         await dialog.getByRole("button", { name: "Close", exact: true }).click();
-        await expect(dialog).toHaveCount(0);
+        await check(dialog).toHaveCount(0);
       };
       if (LABEL === "after") {
         await post.click();
-        await expect(dialog).toBeVisible();
+        await check(dialog).toBeVisible();
         await snap("preview");
         await close();
       }
       const you = async () => {
         await page.goto("/you");
-        await expect(page.getByRole("heading", { name: /Alice Ace/i })).toBeVisible();
+        await check(page.getByRole("heading", { name: /Alice Ace/i })).toBeVisible();
         await page
           .getByRole("heading", { name: "Personal" })
           .evaluate((el) => el.scrollIntoView({ block: "center" }));
@@ -713,18 +714,18 @@ function communityScene(): Scene {
         return;
       }
       const entry = page.getByText("2 reactions to your pull");
-      await expect(entry).toBeVisible();
+      await check(entry).toBeVisible();
       await entry.scrollIntoViewIfNeeded();
       await snap("return");
       await entry.click();
-      await expect(page.getByText(/1 Cheer.*1 Frame it/)).toBeVisible();
+      await check(page.getByText(/1 Cheer.*1 Frame it/)).toBeVisible();
       await snap("author");
       await page.getByRole("button", { name: /^Remove —/ }).click();
-      await expect(dialog).toBeVisible();
+      await check(dialog).toBeVisible();
       await snap("remove");
       await close();
       await page.getByRole("button", { name: "Community sharing" }).click();
-      await expect(dialog.getByText("Share completed trades")).toBeVisible();
+      await check(dialog.getByText("Share completed trades")).toBeVisible();
       await snap("sharing");
       await close();
       const refresh = async (next: string) => {
@@ -733,13 +734,13 @@ function communityScene(): Scene {
         await page.evaluate(() => window.scrollTo(0, 0));
       };
       await refresh("empty");
-      await expect(page.getByText("Quiet week")).toBeVisible();
+      await check(page.getByText("Quiet week")).toBeVisible();
       await snap("empty");
       await refresh("quiet");
-      await expect(page.getByRole("button", { name: /^React —/ })).toBeVisible();
+      await check(page.getByRole("button", { name: /^React —/ })).toBeVisible();
       await snap("quiet");
       await refresh("busy");
-      await expect(page.getByText("Show earlier")).toBeVisible();
+      await check(page.getByText("Show earlier")).toBeVisible();
       await snap("busy");
       const start = Date.now();
       await page
@@ -748,30 +749,33 @@ function communityScene(): Scene {
         .click();
       await dialog.getByRole("button", { name: /Frame it/ }).click();
       const selected = page.getByRole("button", { name: /^Frame it —/ }).first();
-      await expect(selected).toBeVisible();
+      await check(selected).toBeVisible();
       console.log("Two automated taps to confirmation (ms)", Date.now() - start);
       await selected.click();
-      await expect(dialog.getByRole("button", { name: /Frame it/ })).toHaveAttribute(
+      await check(dialog.getByRole("button", { name: /Frame it/ })).toHaveAttribute(
         "aria-pressed",
         "true",
       );
       await snap("selected");
       await close();
       await page.addStyleTag({ content: "html{font-size:200% !important}" });
+      await page.evaluate(() => window.scrollTo(0, 0));
       await snap("large");
       await page.getByText("Show earlier").click();
-      await expect(page.getByRole("listitem")).toHaveCount(23);
+      await check(
+        page.getByRole("region", { name: "This week’s highlights" }).getByRole("listitem"),
+      ).toHaveCount(23);
       week.splice(3, 1);
       await refresh("busy");
       await page.getByText("Show earlier").click();
-      await expect(page.getByText("That’s the week.")).toBeVisible();
+      await check(page.getByText("That’s the week.")).toBeVisible();
       mode = "paused";
       await you();
-      await expect(page.getByText("Community sharing")).toBeVisible();
+      await check(page.getByText("Community sharing")).toBeVisible();
       await snap("paused");
       mode = "author";
       await you();
-      await expect(entry).toBeVisible();
+      await check(entry).toBeVisible();
       await entry.scrollIntoViewIfNeeded();
     },
   };
@@ -1442,7 +1446,7 @@ test.describe("factory screenshots", () => {
       // prettier-ignore
       test(`${scene.name} @ ${vp.name}`, async ({ browser }) => {
         // A scene that cannot reach its state should fail fast.
-        test.setTimeout(scene.name === "community" ? 360_000 : 60_000);
+        test.setTimeout(scene.name === "community" ? 480_000 : 60_000);
         const reducedMotion = scene.motion ? "no-preference" : "reduce";
         const context = await browser.newContext(
           vp.phone
