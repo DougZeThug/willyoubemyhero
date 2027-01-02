@@ -34,6 +34,7 @@ beforeEach(async () => {
 });
 afterAll(async () => {
   await sql("update wishlist.rollout set core=false,matching=false,notices=false,pilot='{}'");
+  await sql("delete from public.secret_collections where id='rehearsal'");
   await closeDb();
 });
 it("keeps the approved catalogue private even with no suppliers and a full roster", async () => {
@@ -423,4 +424,81 @@ it("serializes a concurrent status check against Send", async () => {
   );
   expect(outcome).toEqual({ offerId: send?.offerId ?? null });
   expect(await one("select count(*)::int r from public.trade_offers")).toBe(send ? 1 : 0);
+});
+
+it("allows a non-attendee to acquire a released party print without joining the party", async () => {
+  await sql(
+    "insert into public.secret_collections(id,label,sort_order) values ('rehearsal','Private party label',990)",
+  );
+  await sql(
+    "insert into public.party_sets(collection,code,closes_at) values('rehearsal','TESTC0DE99',now()+interval '1 day')",
+  );
+  const party = await print("After hours");
+  const spare = await print("Return");
+  await sql("update public.secret_cards set collection='rehearsal' where id=$1", [party]);
+  await approve([party], "After hours");
+  await approve([spare], "Return");
+  await give(alice, spare, false);
+  await give(bob, party, false);
+  await save(alice, "After hours");
+  await save(bob, "Return");
+  await action(alice, "join");
+  await action(bob, "join");
+  const lead = (await page(alice)).leads[0];
+  const d = await action<Prepared>(alice, "prepare", { key: lead.key });
+  expect(JSON.stringify([lead, d])).not.toMatch(/TESTC0DE99|Private party label|rehearsal/u);
+  const sent = await action<{ offerId: string }>(alice, "send", {
+    key: lead.key,
+    recipientId: bob,
+    reviewed: [`proposer:secret:${d.give.copy}:rare`, `recipient:secret:${d.want.copy}:rare`],
+    give: [{ kind: "secret", secretPullId: d.give.copy }],
+    want: [{ kind: "secret", secretPullId: d.want.copy }],
+  });
+  expect(await one("select public.accept_trade_offer($1,$2) r", [sent.offerId, bob])).toMatchObject(
+    { ok: true },
+  );
+  expect(
+    await one(
+      "select count(*)::int r from public.secret_card_pulls where participant_id=$1 and secret_card_id=$2",
+      [alice, party],
+    ),
+  ).toBe(1);
+  expect(
+    await one("select count(*)::int r from public.party_guests where participant_id=$1", [alice]),
+  ).toBe(0);
+});
+
+it("rearms only after a confirmed absence and cancels expired delivery leases", async () => {
+  const x = await print("Clock");
+  await approve([x], "Clock");
+  await save(alice, "Clock");
+  await action(alice, "join");
+  await action(bob, "join");
+  await give(bob, x, false);
+  expect(await read(alice)).toMatchObject({ fresh: true });
+  const key = (await page(alice)).leads[0].notice;
+  await action(alice, "seen", { key });
+  await action(bob, "private");
+  await read(alice);
+  await action(bob, "join");
+  expect(await read(alice)).not.toMatchObject({ fresh: true });
+  await action(bob, "private");
+  await read(alice);
+  await sql("update wishlist.availability set absent=now()-interval '31 minutes' where actor=$1", [
+    alice,
+  ]);
+  await action(bob, "join");
+  expect(await read(alice)).toMatchObject({ fresh: true });
+  await action(alice, "seen", { key });
+  expect(await read(alice)).toMatchObject({ fresh: true });
+  await sql(
+    "insert into wishlist.installations select gen_random_uuid(),actor,consent,gen_random_uuid(),'fixture',now()-interval '1 hour',now()+interval '1 hour' from wishlist.accounts where actor=$1",
+    [alice],
+  );
+  await sql(
+    "insert into wishlist.outbox(actor,consent,installation,session_id,project,episode,league_day,expires,lease,until_at,status) select i.actor,i.consent,i.installation,i.session_id,i.project,a.episode,(now() at time zone 'America/New_York')::date,now()+interval '1 hour',gen_random_uuid(),now()-interval '1 second','claimed' from wishlist.installations i join wishlist.availability a using(actor,consent)",
+  );
+  expect(await one("select wishlist.consume(id,lease) r from wishlist.outbox")).toBe(false);
+  await action(alice, "private");
+  expect(await one("select count(*)::int r from wishlist.outbox")).toBe(0);
 });

@@ -34,6 +34,7 @@ test("private wishlist opens directly, saves once and previews matching without 
   await sheet.getByRole("searchbox").fill("Annie");
   await sheet.getByRole("button", { name: label }).click();
   await expect(sheet.getByText(`${label} saved.`, { exact: true })).toBeVisible();
+  await expect(sheet.getByRole("button", { name: "Find a card" })).toBeVisible();
   await sheet.getByRole("button", { name: "Back", exact: true }).click();
   await expect(sheet.getByText(/My wishlist · 1 of 8/u)).toBeVisible();
   await sheet.getByRole("button", { name: "Find trades" }).click();
@@ -112,13 +113,13 @@ test("the exact reciprocal pair stays editable through Review and Back without s
         },
         want: { kind: "secret", copy: "first", grade: "epic", label },
       };
-    if (action === "source") return null;
+    if (action === "shortcuts") return [null];
     return { scope, items: [], joined: true, live: true, available: true };
   };
   server.set("getWishlistState", answer);
   server.set("wishlistRequest", answer);
   await page.goto("/players/trade?wishlist=1");
-  await page.getByRole("button", { name: /See match with/ }).click();
+  await page.getByRole("button", { name: /See match with/u }).click();
   await expect(page.getByText(/Not yours yet/u).first()).toBeVisible();
   await page.getByRole("button", { name: "Build offer" }).click();
   const builder = page.getByRole("dialog", { name: "Make an offer" });

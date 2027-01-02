@@ -2,9 +2,9 @@
 
 Synthetic data only. Captured with the factory at 3532ba3f against main 7db65a04. The runner reported approximate display font widths. The synthetic face marked Alice Ace is the common placeholder for owned artwork. The traded print is identified by the adjacent label. The incoming print uses a sealed back. The fixture’s roster slots have no matching inventory rows. The duplicate special slot has a current copy.
 
-The guest and disabled screens use the same actions as main. The unmodified Trading Post is the baseline for new sheet states. Open the linked full-resolution JPEGs to inspect scrolling boundaries. These are viewport captures, so controls further down are not always in frame. The two earlier-stage recap actions are not both visible in these crops.
+The guest and disabled screens use the same actions as main. The unmodified Trading Post is the baseline for new sheet states. Open the linked full-resolution JPEGs to inspect scrolling boundaries. These are viewport captures, so controls further down are not always in frame. The [main recap](before-neighbors-390.jpg) and [updated recap](after-neighbors-390.jpg) show both earlier-stage actions at 390px. These two captures use the factory’s optional invitation fixture with main 7db65a04 and the app from 4a035a2f. Both runs logged the existing guest example’s nested skeleton warning.
 
-After inspection the saved-row action was allowed to wrap as a unit at large text sizes. That adjustment, shortcut refresh and the later send-status handling postdate these captures. Verify with actual devices and fonts before activation.
+After inspection the saved-row action was allowed to wrap as a unit at large text sizes. The [updated private list at 200%](after-private-390-large.jpg) shows this adjustment at 4a035a2f. The other captures predate shortcut refresh and the later send-status handling. Verify with actual devices and fonts before activation.
 
 [Factory comparison](compare.md)
 

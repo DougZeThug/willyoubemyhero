@@ -923,6 +923,16 @@ function wishlistScene(): Scene {
           }),
         ]),
       );
+      server.set("getPullSummary", {
+        eligible: true,
+        showName: false,
+        indicator: true,
+        unread: false,
+        today: leagueDay(),
+        latest: null,
+        week: 0,
+      });
+      server.set("takePullInvitation", { show: true });
       server.set("getCommunitySummary", {
         scope: key,
         enabled: true,
@@ -1022,6 +1032,11 @@ function wishlistScene(): Scene {
         .last()
         .evaluate((el) => el.scrollIntoView({ block: "center" }));
       await snap("recap");
+      await page
+        .getByText("Let people know it was you")
+        .first()
+        .evaluate((el) => el.scrollIntoView({ block: "center" }));
+      await snap("neighbors");
       await trade("private");
       await page.setViewportSize({ width: 390, height: 844 });
     },
