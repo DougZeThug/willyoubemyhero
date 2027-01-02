@@ -41,7 +41,7 @@ export function shortcut(
   target: Target,
   signal: AbortSignal,
 ) {
-  const key = String(wishes.id) + ":" + scope;
+  const key = `${wishes.id}:${scope}`;
   return new Promise<Response>((resolve, reject) => {
     const rows = pending.get(key) ?? [];
     if (!rows.length) {

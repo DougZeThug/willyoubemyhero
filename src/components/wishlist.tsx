@@ -131,9 +131,12 @@ function shortcutLabel(props: Shortcut, label: string) {
   if ("collection" in props) return `Follow ${label}`;
   return "Add to wishlist";
 }
+function shortcutScope(state: WishState | null | undefined) {
+  return state?.live && !state.pending ? state.scope : null;
+}
 function MemberShortcut(props: Shortcut) {
   const wishes = useWishlist(true);
-  const scope = wishes.state?.live && !wishes.state.pending ? wishes.state.scope : null;
+  const scope = shortcutScope(wishes.state);
   const { change, busy, message } = useChange(wishes);
   const result = useQuery({
     queryKey: ["wishlist", wishes.id, scope, props],
