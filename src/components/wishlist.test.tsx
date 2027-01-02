@@ -78,14 +78,14 @@ it("lets a collector reset a stale page or clear a pack filter after expiry", as
     .mockResolvedValueOnce({ leads: [], cursor: "page-two" })
     .mockResolvedValue(null);
   const clearFocus = vi.fn();
-  const w = {
+  const wishes = {
     state: { scope: "session", available: true, live: true, joined: true, items: [] },
     online: true,
     request,
   } as unknown as Wishes;
   render(
     <Wishlist
-      w={w}
+      w={wishes}
       focus="receipt"
       clearFocus={clearFocus}
       close={vi.fn()}
