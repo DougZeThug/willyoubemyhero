@@ -1,3 +1,4 @@
+import { WishInterest } from "./wish-interest";
 import { useRef, useState } from "react";
 import { motion } from "motion/react";
 import { SellSpareDialog } from "@/components/sell-spare-dialog";
@@ -48,6 +49,7 @@ const STAMP = { new: "New", upgrade: "Upgrade", duplicate: "Spare" } as const;
  * from one set never counts towards another.
  */
 export function PackReceipt({
+  wishDay,
   slots,
   issue,
   revealed,
@@ -60,6 +62,7 @@ export function PackReceipt({
   onRecheck,
   offline,
 }: {
+  wishDay?: string | null;
   slots: StandSlot[];
   issue: PackIssue;
   revealed: number[];
@@ -190,6 +193,19 @@ export function PackReceipt({
                       }
                       onGone={backToLine}
                     />
+                    {wishDay && (
+                      <WishInterest
+                        day={wishDay}
+                        slot={
+                          stand.now === "held" || stand.now === "offer" || stand.now === "market"
+                            ? i
+                            : -1
+                        }
+                        leave={() => {
+                          if (line.current) leaveLine(lineName(stand), line.current);
+                        }}
+                      />
+                    )}
                   </>
                 )}
               </motion.li>

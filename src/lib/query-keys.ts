@@ -141,6 +141,7 @@ export function invalidateSpares(
   participantId: string | null | undefined,
 ): Promise<unknown> {
   return Promise.all([
+    qc.invalidateQueries({ queryKey: ["wishlist"] }),
     qc.invalidateQueries({ queryKey: tradeSparesKey(participantId) }),
     qc.invalidateQueries({ queryKey: dustSparesKey(participantId) }),
   ]);

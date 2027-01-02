@@ -3,7 +3,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { nth } from "@/lib/utils";
 import { TradeBuilder } from "./trade-builder";
+import { stagedRoster } from "@/lib/trade-staging";
 import { rarityStyle } from "@/lib/card-rarity";
 import type { RosterSpare, SecretSpare, TradeItemView, TradeSpares } from "@/lib/trades";
 import { bigCollection } from "@/test/big-collection";
@@ -44,6 +46,22 @@ vi.mock("@/hooks/use-trades", async (importOriginal) => ({
 const ME = "p-me";
 const THEM = "p-them";
 const OTHER = "p-other";
+
+/** What one person has to trade: these and nothing else, each beside the copy they keep. */
+const only = (...held: TradeSpares["roster"]): TradeSpares => ({
+  participantId: THEM,
+  roster: held.flatMap((r) => [{ ...r, copyId: `kept-${r.copyId}`, edition: "gold" }, r]),
+  secrets: [],
+  blocked: [],
+  ownedRoster: [],
+});
+
+const opener = (side: "give" | "want") => (side === "give" ? /add your cards/iu : /ask for/iu);
+
+function required<T>(value: T | null | undefined) {
+  if (value == null) throw new Error("Expected a trade fixture or rendered element");
+  return value;
+}
 
 const roster = (over: Partial<RosterSpare> = {}): RosterSpare => ({
   copyId: "copy-1",
@@ -100,7 +118,7 @@ function renderBuilder(over: Partial<React.ComponentProps<typeof TradeBuilder>> 
     offline: false,
     sending: false,
     intent: null,
-    onSend: vi.fn(async () => "offer-1"),
+    onSend: vi.fn().mockResolvedValue("offer-1"),
     onClose: vi.fn(),
     ...over,
   };
@@ -220,7 +238,7 @@ describe("give and get", () => {
     await done();
     await stage("give", /Alice Ace/);
 
-    const bob = (await look("want")).getAllByRole("button", { name: /Bob Blitz.*New best.*You own Silver/ })[0]!; // prettier-ignore
+    const [bob] = (await look("want")).getAllByRole("button", { name: /Bob Blitz.*New best.*You own Silver/u }); // prettier-ignore
     await userEvent.click(bob);
     await done();
     const said = () => within(tray("You get")).getByText("New best").parentElement;
@@ -448,7 +466,7 @@ describe("of a player's card one always stays", () => {
     expect(screen.queryByText(/Keep one copy/)).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "Review" }));
     await send();
-    expect(vi.mocked(props.onSend).mock.calls[0]![0].give.map((s) => s.payload)).toEqual([
+    expect(nth(vi.mocked(props.onSend).mock.calls, 0)[0].give.map((s) => s.payload)).toEqual([
       { kind: "roster", cardCopyId: "mine-std" },
     ]);
   });
@@ -470,7 +488,7 @@ describe("of a player's card one always stays", () => {
     const { rerender, props } = renderBuilder();
     await toReview(/Alice Ace/);
     SPARES.current[ME] = {
-      ...SPARES.current[ME]!,
+      ...required(SPARES.current[ME]),
       roster: [],
       blocked: [
         { item: { kind: "roster", copyId: "mine-plat", eventParticipantId: "ep-alice", edition: "platinum" }, reason: "only-copy" }, // prettier-ignore
@@ -485,11 +503,11 @@ describe("of a player's card one always stays", () => {
 describe("review", () => {
   it("warns about what the whole deal leaves behind, on both sides, and once", async () => {
     // Both of my two Garys: neither is a last copy by itself.
-    SPARES.current[ME]!.secrets = [
+    required(SPARES.current[ME]).secrets = [
       secret({ pullId: "g1", cardId: "gary", tier: "epic" }),
       secret({ pullId: "g2", cardId: "gary", tier: "rare" }),
     ];
-    SPARES.current[THEM]!.secrets = [
+    required(SPARES.current[THEM]).secrets = [
       secret({ pullId: "d1", cardId: "duke", name: "Duke", lastCopy: true }),
     ];
     renderBuilder();
@@ -510,7 +528,7 @@ describe("review", () => {
   it("says it as the last of them is chosen, and on the tray, and still lets it go", async () => {
     // The audit's two copies of one print, at two levels, with last copies left out of the list.
     SPARES.current[ME] = {
-      ...SPARES.current[ME]!,
+      ...required(SPARES.current[ME]),
       roster: [],
       secrets: [
         secret({ pullId: "g1", cardId: "gary", tier: "epic" }),
@@ -526,11 +544,11 @@ describe("review", () => {
     await userEvent.click(mine.getByRole("button", { name: /Epic/ }));
     expect(mine.getAllByText("2 → 1 held")).toHaveLength(2);
     expect(says).toBeEmptyDOMElement();
-    await userEvent.click(mine.getByRole("button", { name: /Rare/ }));
+    await userEvent.click(mine.getByRole("button", { name: /Rare/u }));
     expect(mine.getAllByText("2 → 0 held")).toHaveLength(2);
     expect(says).toHaveTextContent("You will have no copy of Gary The Grill left.");
     // Under the list and not over it, so the cards stay where the thumb is.
-    expect(says.compareDocumentPosition(mine.getByRole("button", { name: /Rare/ }))).toBe(
+    expect(says.compareDocumentPosition(mine.getByRole("button", { name: /Rare/u }))).toBe(
       Node.DOCUMENT_POSITION_PRECEDING,
     );
     await userEvent.click(mine.getByRole("button", { name: /^done$/i }));
@@ -541,13 +559,17 @@ describe("review", () => {
     await stage("want", /Bob Blitz/);
     await userEvent.click(screen.getByRole("button", { name: "Review" }));
     await send();
-    expect(vi.mocked(props.onSend).mock.calls[0]![0].give).toHaveLength(2);
+    expect(nth(vi.mocked(props.onSend).mock.calls, 0)[0].give).toHaveLength(2);
   });
 
   it("goes by what comes back too, before Review as well as on it", async () => {
     // My only Gary for hers, at another level.
-    SPARES.current[ME]!.secrets = [secret({ pullId: "g1", cardId: "gary", lastCopy: true })];
-    SPARES.current[THEM]!.secrets = [secret({ pullId: "t1", cardId: "gary", tier: "rare" })];
+    required(SPARES.current[ME]).secrets = [
+      secret({ pullId: "g1", cardId: "gary", lastCopy: true }),
+    ];
+    required(SPARES.current[THEM]).secrets = [
+      secret({ pullId: "t1", cardId: "gary", tier: "rare" }),
+    ];
     renderBuilder({ heldOf: () => 1 });
     await pickPartner();
     await stage("give", /Gary The Grill/);
@@ -561,13 +583,13 @@ describe("review", () => {
   it("still knows a copy picked before another trade said which print it is", async () => {
     // Bob keeps his other Gary. By name there would be two prints on the table, and none left.
     const theirs = ["t1", "t2"].map((pullId) => secret({ pullId, lastCopy: false, viewerOwns: false })); // prettier-ignore
-    SPARES.current[THEM]!.secrets = theirs;
+    required(SPARES.current[THEM]).secrets = theirs;
     const { rerender, props } = renderBuilder();
     await pickPartner();
     await stage("give", /Gary The Grill/);
     await stage("want", /Gary The Grill/);
     SPARES.current[THEM] = {
-      ...SPARES.current[THEM]!,
+      ...required(SPARES.current[THEM]),
       secrets: theirs.map((s) => ({ ...s, cardId: "gary", viewerOwns: true })),
     };
     rerender(<TradeBuilder {...props} />);
@@ -602,7 +624,7 @@ describe("review", () => {
   });
 
   it("stays open when the send fails, so nothing built is lost", async () => {
-    const { props } = renderBuilder({ onSend: vi.fn(async () => null) });
+    const { props } = renderBuilder({ onSend: vi.fn().mockResolvedValue(null) });
     await toReview(/Alice Ace/);
     await send();
 
@@ -622,7 +644,7 @@ describe("review", () => {
   });
 
   it("sends once, however fast it is pressed", async () => {
-    const { props } = renderBuilder({ onSend: vi.fn(() => new Promise<string>(() => {})) });
+    const { props } = renderBuilder({ onSend: vi.fn(() => new Promise<string>(() => undefined)) });
     await toReview(/Alice Ace/);
     const button = screen.getByRole("button", { name: /send offer/i });
     await waitFor(() => expect(button).toBeEnabled());
@@ -644,7 +666,12 @@ describe("finding a card among a hundred", () => {
   const { spares, secrets } = bigCollection(119, ME);
   /** Three of Bob's special cards: one I hold, and two I never did, which came without their set. */
   const theirSecrets = [
-    secret({ pullId: "t-held", cardId: secrets[4]!.id, name: secrets[4]!.name, tier: "rare" }),
+    secret({
+      pullId: "t-held",
+      cardId: nth(secrets, 4).id,
+      name: nth(secrets, 4).name,
+      tier: "rare",
+    }),
     secret({ pullId: "t-new", name: "Loose Leaf", collection: null, viewerOwns: false }),
     secret({ pullId: "t-only", name: "The Gazebo", collection: null, viewerOwns: false, lastCopy: true }), // prettier-ignore
   ];
@@ -653,7 +680,7 @@ describe("finding a card among a hundred", () => {
 
   beforeEach(() => {
     SPARES.current[ME] = spares;
-    SPARES.current[THEM]!.secrets = theirSecrets;
+    required(SPARES.current[THEM]).secrets = theirSecrets;
   });
 
   const open = async (side: "give" | "want") => {
@@ -671,7 +698,7 @@ describe("finding a card among a hundred", () => {
   /** jsdom lays nothing out, so it is told where somebody scrolled to. */
   // The one around the cards. The sheet has one of its own around everything, for large letters.
   const scroller = () =>
-    openPicker().querySelector<HTMLElement>(".overflow-y-auto .overflow-y-auto")!;
+    required(openPicker().querySelector<HTMLElement>(".overflow-y-auto .overflow-y-auto"));
   const cards = (sheet: Awaited<ReturnType<typeof open>>) => sheet.queryAllByRole("listitem");
 
   it("opens your side on what is spare, and lets the only copies in when asked", async () => {
@@ -688,22 +715,22 @@ describe("finding a card among a hundred", () => {
     await userEvent.click(last);
     expect(cards(mine)).toHaveLength(105 + 18);
     // The spares are still the first of them.
-    expect(within(cards(mine)[7]!).queryByText("Last copy")).toBeNull();
-    expect(within(cards(mine)[8]!).getByText("Last copy")).toBeInTheDocument();
+    expect(within(nth(cards(mine), 7)).queryByText("Last copy")).toBeNull();
+    expect(within(nth(cards(mine), 8)).getByText("Last copy")).toBeInTheDocument();
   });
 
   it("finds a person, and says which of the answers is a last copy", async () => {
     renderBuilder({ knownAs: people });
     await pickPartner();
     const mine = await open("give");
-    const pair = secrets[38]!;
-    await userEvent.type(mine.getByRole("searchbox"), `${pair.name} ${pair.people![0]!}`);
+    const pair = nth(secrets, 38);
+    await userEvent.type(mine.getByRole("searchbox"), `${pair.name} ${nth(pair.people ?? [], 0)}`);
     expect(cards(mine)).toHaveLength(2);
     await userEvent.clear(mine.getByRole("searchbox"));
-    await userEvent.type(mine.getByRole("searchbox"), secrets[0]!.name);
+    await userEvent.type(mine.getByRole("searchbox"), nth(secrets, 0).name);
     expect(mine.getByText("No spare goes by that.")).toBeInTheDocument();
     await userEvent.click(mine.getByRole("button", { name: /include last copies/i }));
-    expect(within(cards(mine)[0]!).getByText("Last copy")).toBeInTheDocument();
+    expect(within(nth(cards(mine), 0)).getByText("Last copy")).toBeInTheDocument();
   });
 
   it("answers for a card that can't go, by name", async () => {
@@ -741,7 +768,7 @@ describe("finding a card among a hundred", () => {
     let mine = await open("give");
     await userEvent.click(mine.getByRole("button", { name: /include last copies/i }));
     fireEvent.scroll(scroller(), { target: { scrollTop: 840 } });
-    await userEvent.click(within(cards(mine)[20]!).getByRole("button"));
+    await userEvent.click(within(nth(cards(mine), 20)).getByRole("button"));
     // A search begins at its own top, and clearing it goes back to where the list was.
     await userEvent.type(mine.getByRole("searchbox"), "wren");
     expect(scroller().scrollTop).toBe(0);
@@ -752,21 +779,24 @@ describe("finding a card among a hundred", () => {
     const theirs = await open("want");
     expect(scroller().scrollTop).toBe(0);
     await userEvent.type(theirs.getByRole("searchbox"), "bob");
-    await userEvent.click(within(cards(theirs)[0]!).getByRole("button"));
+    await userEvent.click(within(nth(cards(theirs), 0)).getByRole("button"));
     await done();
     await userEvent.click(screen.getByRole("button", { name: "Review" }));
     await userEvent.click(screen.getByRole("button", { name: "Back" }));
 
     mine = await open("give");
     expect(scroller().scrollTop).toBe(840);
-    expect(within(cards(mine)[20]!).getByRole("button")).toHaveAttribute("aria-pressed", "true");
+    expect(within(nth(cards(mine), 20)).getByRole("button")).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
     expect(openPicker()).toHaveTextContent("1 / 4 chosen");
     await done();
     expect((await open("want")).getByRole("searchbox")).toHaveValue("bob");
   });
 
   it("forgets their list with them, and keeps yours", async () => {
-    SPARES.current[OTHER] = { ...SPARES.current[THEM]!, participantId: OTHER };
+    SPARES.current[OTHER] = { ...required(SPARES.current[THEM]), participantId: OTHER };
     renderBuilder();
     await pickPartner();
     await userEvent.type((await open("give")).getByRole("searchbox"), "wren");
@@ -796,16 +826,16 @@ describe("finding a card among a hundred", () => {
     // One card with two copies to choose from, and not three copies of one.
     expect(cards(mine)).toHaveLength(2);
     await userEvent.click(mine.getByRole("button", { name: /include last copies/i }));
-    await userEvent.click(within(cards(mine)[2]!).getByRole("button", { name: /Last copy/ }));
-    await userEvent.click(within(cards(mine)[1]!).getByRole("button", { name: /Rare/ }));
+    await userEvent.click(within(nth(cards(mine), 2)).getByRole("button", { name: /Last copy/u }));
+    await userEvent.click(within(nth(cards(mine), 1)).getByRole("button", { name: /Rare/u }));
     await done();
     await stage("want", /Bob Blitz/);
     await userEvent.click(screen.getByRole("button", { name: "Review" }));
     const [first, second] = within(tray("You give")).getAllByRole("listitem");
-    expect(first).toHaveTextContent(/Epic.*Last copy.*1 → 0 held/);
-    expect(second).toHaveTextContent(/Rare.*2 → 1 held/);
+    expect(first).toHaveTextContent(/Epic.*Last copy.*1 → 0 held/u);
+    expect(second).toHaveTextContent(/Rare.*2 → 1 held/u);
     await send();
-    expect(vi.mocked(props.onSend).mock.calls[0]![0].give.map((s) => s.payload)).toEqual([
+    expect(nth(vi.mocked(props.onSend).mock.calls, 0)[0].give.map((s) => s.payload)).toEqual([
       { kind: "secret", secretPullId: "two-epic" },
       { kind: "secret", secretPullId: "one-rare" },
     ]);
@@ -813,7 +843,7 @@ describe("finding a card among a hundred", () => {
 
   it("asks by the card and not by its name what one of theirs would be to you", async () => {
     const twin = (cardId: string) => secret({ pullId: `t-${cardId}`, cardId, name: "Doppel Ganger" }); // prettier-ignore
-    SPARES.current[THEM] = { ...SPARES.current[THEM]!, roster: [], secrets: [twin("one"), twin("two")] }; // prettier-ignore
+    SPARES.current[THEM] = { ...required(SPARES.current[THEM]), roster: [], secrets: [twin("one"), twin("two")] }; // prettier-ignore
     renderBuilder({
       gainOf: (item) =>
         item.kind === "secret" && item.cardId === "two" ? { best: true, owned: "Rare" } : null,
@@ -824,13 +854,13 @@ describe("finding a card among a hundred", () => {
     expect(better).toHaveLength(1);
     // Two of them over their pictures: what you have, and what this one is.
     expect(better[0]).toHaveTextContent("Rare → ");
-    expect(theirs.getAllByText(/→/)).toHaveLength(1);
+    expect(theirs.getAllByText(/→/u)).toHaveLength(1);
   });
 
   it("keeps a card in the list to its name, its level and what is at stake", async () => {
     const set = { collection: "wags" };
     SPARES.current[THEM] = {
-      ...SPARES.current[THEM]!,
+      ...required(SPARES.current[THEM]),
       roster: [],
       secrets: [
         secret({ pullId: "t-1", cardId: "one", name: "Kit Cobble", tier: "epic", lastCopy: true, viewerOwns: true, ...set }), // prettier-ignore
@@ -842,7 +872,7 @@ describe("finding a card among a hundred", () => {
     await pickPartner();
     const theirs = await open("want");
     const [first] = theirs.getAllByRole("button", { name: /Kit Cobble/ });
-    const said = first!.textContent!;
+    const said = first.textContent;
     expect(said).toMatch(/Kit CobbleEpicTheir last copy$/);
     // Everything that is left out there is still told to somebody who hears the list.
     expect(first).toHaveAccessibleName("Kit Cobble, WAGs, Epic, Level 3 of 5, You own Epic, Their last copy"); // prettier-ignore
@@ -850,7 +880,7 @@ describe("finding a card among a hundred", () => {
 
   it("tells two cards of one name apart by their set, and only those", async () => {
     SPARES.current[THEM] = {
-      ...SPARES.current[THEM]!,
+      ...required(SPARES.current[THEM]),
       roster: [],
       secrets: [
         secret({ pullId: "t-1", cardId: "one", name: "Kit Cobble", collection: "wags", viewerOwns: true }), // prettier-ignore
@@ -862,7 +892,7 @@ describe("finding a card among a hundred", () => {
     };
     renderBuilder();
     await pickPartner();
-    const shown = cards(await open("want")).map((card) => card.textContent!);
+    const shown = cards(await open("want")).map((card) => card.textContent);
     expect(shown.filter((text) => /WAGs/.test(text))).toHaveLength(1);
     expect(shown.filter((text) => /Pets/.test(text))).toHaveLength(1);
     expect(shown.find((text) => /Bean Ashby/.test(text))).not.toMatch(/Pets/);
@@ -876,7 +906,7 @@ describe("finding a card among a hundred", () => {
     const lone = (n: number, over: Partial<SecretSpare> = {}) =>
       secret({ pullId: `lone-${n}`, cardId: `c-${n}`, name: `Lone Card ${n}`, lastCopy: true, viewerOwns: n % 2 === 0, ...over }); // prettier-ignore
     const theirs = (...list: SecretSpare[]) => {
-      SPARES.current[THEM] = { ...SPARES.current[THEM]!, roster: [], secrets: list };
+      SPARES.current[THEM] = { ...required(SPARES.current[THEM]), roster: [], secrets: list };
     };
     const twelve = Array.from({ length: 12 }, (_, n) => lone(n));
     /** The marks somebody sees, and the cards that are called one to somebody who hears them. */
@@ -899,12 +929,12 @@ describe("finding a card among a hundred", () => {
       expect(scroller()).not.toContainElement(sheet.getByText(SAID));
       expect(marks(sheet)).toBe(0);
       expect(called(sheet)).toBe(12);
-      await userEvent.click(within(cards(sheet)[3]!).getByRole("button"));
+      await userEvent.click(within(nth(cards(sheet), 3)).getByRole("button"));
       expect(marks(sheet)).toBe(1);
-      expect(within(cards(sheet)[3]!).getByText("Their last copy")).toBeVisible();
-      await userEvent.click(within(cards(sheet)[3]!).getByRole("button"));
+      expect(within(nth(cards(sheet), 3)).getByText("Their last copy")).toBeVisible();
+      await userEvent.click(within(nth(cards(sheet), 3)).getByRole("button"));
       expect(marks(sheet)).toBe(0);
-      await userEvent.click(within(cards(sheet)[3]!).getByRole("button"));
+      await userEvent.click(within(nth(cards(sheet), 3)).getByRole("button"));
       await done();
       // On the table it stands by itself, and the question before it goes asks as it did.
       expect(tray("You get")).toHaveTextContent("Last copy");
@@ -930,7 +960,7 @@ describe("finding a card among a hundred", () => {
       // Twelve, and only one of them missing here.
       theirs(...Array.from({ length: 12 }, (_, i) => lone(i, { viewerOwns: i !== 5 })));
       const { sheet } = await look();
-      await userEvent.click(within(cards(sheet)[2]!).getByRole("button"));
+      await userEvent.click(within(nth(cards(sheet), 2)).getByRole("button"));
       const filter = () => sheet.getByRole("button", { name: /missing from my vault/i });
       await userEvent.click(filter());
       expect(cards(sheet)).toHaveLength(1);
@@ -1016,7 +1046,7 @@ describe("finding a card among a hundred", () => {
     });
 
     it("says nothing of the kind over your own", async () => {
-      SPARES.current[ME] = { ...SPARES.current[ME]!, roster: [], secrets: twelve };
+      SPARES.current[ME] = { ...required(SPARES.current[ME]), roster: [], secrets: twelve };
       renderBuilder();
       await pickPartner();
       const mine = await open("give");
@@ -1027,15 +1057,6 @@ describe("finding a card among a hundred", () => {
 });
 
 const ASK = { side: "want", kind: "roster", eventParticipantId: "ep-alice" } as const;
-
-/** What one person has to trade: these and nothing else, each beside the copy they keep. */
-const only = (...held: TradeSpares["roster"]): TradeSpares => ({
-  participantId: THEM,
-  roster: held.flatMap((r) => [{ ...r, copyId: `kept-${r.copyId}`, edition: "gold" }, r]),
-  secrets: [],
-  blocked: [],
-  ownedRoster: [],
-});
 
 describe("arriving from a card", () => {
   it("stages the plainest copy of the card somebody tapped, once a partner is picked", async () => {
@@ -1052,7 +1073,7 @@ describe("arriving from a card", () => {
 
   it("stages the one copy somebody came with, and says when that one can't go", async () => {
     const intent = { side: "give", kind: "roster", eventParticipantId: "ep-alice" } as const;
-    const mine = SPARES.current[ME]!;
+    const mine = required(SPARES.current[ME]);
     SPARES.current[ME] = { ...mine, ownedRoster: mine.roster };
     const view = renderBuilder({ intent: { ...intent, copyId: "mine-plat" }, heldOf: () => 2 });
     // By its finish, since they hold a plainer one as well.
@@ -1061,7 +1082,7 @@ describe("arriving from a card", () => {
     ).toBeInTheDocument();
     await pickPartner();
     expect(tray("You give")).toHaveTextContent("Platinum");
-    expect(tray("You give")).toHaveTextContent(/2 → 1 held\s*You keep Standard/);
+    expect(tray("You give")).toHaveTextContent(/2 → 1 held\s*You keep Standard/u);
     view.unmount();
 
     renderBuilder({ intent: { ...intent, copyId: "sold-since" } });
@@ -1075,9 +1096,9 @@ describe("arriving from a card", () => {
   it("has the print beside the sentence, and none where there is nothing of theirs to show", () => {
     const give = { side: "give", kind: "roster", eventParticipantId: "ep-alice" } as const;
     const gary = { side: "give", kind: "secret", secretCardId: "", name: "Gary The Grill" } as const; // prettier-ignore
-    const mine = SPARES.current[ME]!;
+    const mine = required(SPARES.current[ME]);
     SPARES.current[ME] = { ...mine, secrets: mine.secrets.map((s) => ({ ...s, artUrl: "/gary.webp" })) }; // prettier-ignore
-    const lookup = (id: string) => ({ name: NAMES[id]!, frontUrl: `/${id}.webp`, rarity: rarityStyle("base") }); // prettier-ignore
+    const lookup = (id: string) => ({ name: required(NAMES[id]), frontUrl: `/${id}.webp`, rarity: rarityStyle("base") }); // prettier-ignore
     for (const [intent, art] of [
       [gary, "/gary.webp"],
       [give, "/ep-alice.webp"],
@@ -1085,7 +1106,7 @@ describe("arriving from a card", () => {
       [ASK, null],
     ] as const) {
       const { unmount } = renderBuilder({ intent, lookup });
-      const beside = screen.getByText(/^(Offer|Asking|That copy)/).parentElement!;
+      const beside = required(screen.getByText(/^(Offer|Asking|That copy)/u).parentElement);
       // Nothing for whoever goes by ear: the sentence says all of it.
       const print = beside.querySelector("img[alt='']");
       expect(print?.getAttribute("src") ?? null, JSON.stringify(intent)).toBe(art);
@@ -1095,7 +1116,7 @@ describe("arriving from a card", () => {
 
   it("has the frame with the letters in it for a print without a picture", () => {
     renderBuilder({ intent: { side: "give", kind: "roster", eventParticipantId: "ep-alice" } });
-    const beside = screen.getByText(/^Offer/).parentElement!;
+    const beside = required(screen.getByText(/^Offer/u).parentElement);
     expect(beside.querySelector("img")).toBeNull();
     expect(beside.querySelector("[aria-hidden]")).toHaveTextContent("AA");
   });
@@ -1258,8 +1279,6 @@ async function send() {
   await userEvent.click(button);
 }
 
-const opener = (side: "give" | "want") => (side === "give" ? /add your cards/i : /ask for/i);
-
 /** The sheet on screen: `at(-1)`, since vaul keeps a closed node until an animation event jsdom
  * never fires. */
 function openPicker(): HTMLElement {
@@ -1275,3 +1294,100 @@ async function sheetGone() {
   // closed sheet keeps the rest of the page aria-hidden.
   finishSheetExit();
 }
+
+describe("matches in the existing builder", () => {
+  function suggested() {
+    const seed = {
+      key: "opaque",
+      scope: "session",
+      recipientId: THEM,
+      give: [stagedRoster(required(SPARES.current[ME]).roster[1])],
+      want: [stagedRoster(required(SPARES.current[THEM]).roster[0])],
+    };
+    const checkMatch = vi.fn().mockResolvedValue([]);
+    return { seed, checkMatch, ...renderBuilder({ seed, checkMatch }) };
+  }
+  it("requires fresh terms and an explicit Send even with both trays filled", async () => {
+    const { seed, checkMatch, props } = suggested();
+    expect(screen.getByText("What is on the table?")).toBeVisible();
+    const review = screen.getByRole("button", { name: "Review" });
+    checkMatch.mockResolvedValueOnce(null);
+    fireEvent.click(review);
+    expect(await screen.findByRole("alert")).toHaveTextContent("This trade changed");
+    expect(screen.queryByRole("button", { name: "Send offer" })).toBeNull();
+    fireEvent.click(review);
+    const send = await screen.findByRole("button", { name: "Send offer" });
+    expect(props.onSend).not.toHaveBeenCalled();
+    await waitFor(() => expect(send).toBeEnabled(), { timeout: 3000 });
+    fireEvent.click(send);
+    expect(props.onSend).toHaveBeenCalledWith(
+      expect.objectContaining({
+        match: seed,
+        reviewed: ["proposer:roster:mine-std:standard", "recipient:roster:theirs-a:standard"],
+      }),
+    );
+  });
+  it("keeps an edited tray through a confirmed miss and reviews the replacement key before retry", async () => {
+    const { seed, checkMatch, props, rerender } = suggested();
+    await stage("want", /Carol Crush/u);
+    const replacement = { ...seed, key: "retry" };
+    rerender(<TradeBuilder {...props} seed={replacement} />);
+    expect(tray("You get")).toHaveTextContent("Carol Crush");
+    expect(props.onSend).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Review" }));
+    const sendButton = await screen.findByRole("button", { name: "Send offer" });
+    expect(checkMatch).toHaveBeenCalledWith(
+      replacement,
+      seed.give,
+      expect.arrayContaining(seed.want),
+    );
+    await waitFor(() => expect(sendButton).toBeEnabled(), { timeout: 3000 });
+    fireEvent.click(sendButton);
+    expect(props.onSend).toHaveBeenCalledWith(
+      expect.objectContaining({
+        match: replacement,
+        reviewed: [
+          "proposer:roster:mine-std:standard",
+          "recipient:roster:theirs-a:standard",
+          "recipient:roster:theirs-b:standard",
+        ],
+      }),
+    );
+  });
+  it("uses the server’s last-copy flags for same-name concealed edits on Review and Send", async () => {
+    required(SPARES.current[THEM]).secrets = [
+      secret({ pullId: "twin-a", tier: "epic" }),
+      secret({ pullId: "twin-b", tier: "rare" }),
+      secret({ pullId: "other", tier: "legendary" }),
+    ];
+    const { props, checkMatch } = suggested();
+    await stage("want", /Gary The Grill.*Epic/u);
+    await stage("want", /Gary The Grill.*Rare/u);
+    checkMatch.mockResolvedValueOnce(["twin-a", "twin-b"]);
+    fireEvent.click(screen.getByRole("button", { name: "Review" }));
+    expect(await screen.findByText(/bob blitz will have no copy/iu)).toBeVisible();
+    await send();
+    expect(props.onSend).toHaveBeenCalledWith(
+      expect.objectContaining({
+        reviewed: expect.arrayContaining([
+          "recipient:secret:twin-a:epic:last",
+          "recipient:secret:twin-b:rare:last",
+        ]),
+      }),
+    );
+  });
+  it("discards a late preflight after leaving the trays", async () => {
+    const { checkMatch, props } = suggested();
+    let finish!: (valid: string[]) => void;
+    const pending = new Promise<string[]>((resolve) => {
+      finish = resolve;
+    });
+    checkMatch.mockReturnValue(pending);
+    fireEvent.click(screen.getByRole("button", { name: "Review" }));
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    finish([]);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Next" })).toBeVisible());
+    expect(screen.queryByRole("button", { name: "Send offer" })).toBeNull();
+    expect(props.onSend).not.toHaveBeenCalled();
+  });
+});

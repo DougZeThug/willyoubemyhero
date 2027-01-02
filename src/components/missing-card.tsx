@@ -1,9 +1,16 @@
+import { WishShortcut } from "./wishlist";
 import { Link } from "@tanstack/react-router";
 import { ArrowLeftRight, PackageOpen } from "lucide-react";
 import { heldHead, nextPackLabel, type PackStep } from "@/lib/pack";
 import { cn } from "@/lib/utils";
 
 type Ask = { go: () => void; canTrade: boolean };
+
+/** The pack's own button, while there is anything left in it. */
+const PACK_ACTION: Partial<Record<PackStep["kind"], string>> = {
+  open: "Open today's pack",
+  finish: "Finish your pack",
+};
 
 /**
  * What to say, and what there is to do, about a roster card nobody here has packed.
@@ -14,6 +21,7 @@ type Ask = { go: () => void; canTrade: boolean };
  * back to the receipt they had just finished.
  */
 export function MissingCard({
+  roster,
   held,
   onRecheck,
   step,
@@ -23,6 +31,7 @@ export function MissingCard({
   className,
 }: {
   /** What is known: `missing` only once the collection has really answered. */
+  roster?: string;
   held: "checking" | "unread" | "missing";
   onRecheck: () => void;
   step: PackStep;
@@ -74,15 +83,10 @@ export function MissingCard({
           {note ?? nextPackLabel(nextPackAt, now)}
         </p>
       )}
+      {settled && roster && <WishShortcut roster={roster} />}
     </div>
   );
 }
-
-/** The pack's own button, while there is anything left in it. */
-const PACK_ACTION: Partial<Record<PackStep["kind"], string>> = {
-  open: "Open today's pack",
-  finish: "Finish your pack",
-};
 
 /**
  * A trade is the only one of the two that brings this very card. It leads for whoever can make

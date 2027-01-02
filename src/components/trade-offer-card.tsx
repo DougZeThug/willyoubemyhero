@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { ChevronDown, TriangleAlert } from "lucide-react";
 import { ParticipantAvatar } from "@/components/participant-avatar";
+import { WishShortcut } from "./wishlist";
 import { TradeTable } from "@/components/trade-table";
 import type { HeldOf } from "@/hooks/use-held";
 import { listed, timeAgo } from "@/lib/format";
@@ -558,6 +559,13 @@ export function TradeOfferCard({
         !folded && <Receipt {...sides} tone={tone} lookup={lookup} backUrl={backUrl} />
       )}
 
+      {pending &&
+        offer.complete &&
+        iGet.map((item) =>
+          item.kind === "secret" && !item.viewerOwns ? (
+            <WishShortcut key={item.pullId} offer={offer.id} pull={item.pullId} />
+          ) : null,
+        )}
       {actions && <div className="nf-deal">{actions}</div>}
     </article>
   );

@@ -800,7 +800,264 @@ function communityScene(): Scene {
   };
 }
 
+function wishlistScene(): Scene {
+  const key = "00000000-0000-4000-8000-000000000111";
+  let mode = "empty";
+  const label = "Annie Pham · Hero Art";
+  const outgoing = "Sammi Baker · Hero Art";
+  const mine = {
+    name: "Sammi Baker",
+    cardId: SECRET_CARD.id,
+    artUrl: ART_URL,
+    pullId: "pull-today",
+    tier: "legendary",
+    viewerOwns: true,
+    lastCopy: false,
+  };
+  const other = {
+    name: "Annie Pham",
+    artUrl: null,
+    pullId: "annie",
+    tier: "epic",
+    viewerOwns: false,
+    lastCopy: false,
+  };
+  const title = "Ryan Pham";
+  const answer = ({ action }: { action: string }) => {
+    if (mode === "off") return null;
+    if (action === "search") return { choices: [{ key, label }], cursor: null };
+    if (action === "receipt") return { key, slot: 2, count: 3, focus: key };
+    if (action === "matches")
+      return {
+        leads: [
+          {
+            name: title,
+            key,
+            give: mode === "one" ? null : outgoing,
+            get: label,
+            exact: true,
+            notice: null,
+          },
+        ],
+        cursor: null,
+      };
+    if (action === "review") return { last: [] };
+    if (action === "prepare")
+      return mode === "stale"
+        ? null
+        : {
+            recipientId: PLAYERS[1].pid,
+            name: title,
+            give: {
+              kind: "secret",
+              copy: "rare",
+              grade: "rare",
+              keep: "legendary",
+              held: 2,
+              label: outgoing,
+            },
+            want: { kind: "secret", copy: "annie", grade: "epic", label },
+          };
+    return {
+      scope: key,
+      live: true,
+      available: true,
+      fresh: mode === "new",
+      joined: ["one", "new", "mutual", "stale"].includes(mode),
+      items: Array.from({ length: mode === "full" ? 8 : mode === "empty" ? 0 : 2 }, (_, i) => ({
+        label: [
+          label,
+          "Any Pets card I’m missing",
+          "Any special card I’m missing",
+          "Biscuit",
+          "Scout",
+          "Summer nights",
+          "Bob Blitz · Roster",
+          "Dragon",
+        ][i],
+        key: key.slice(0, -1) + String(i),
+        version: key,
+        roster: null,
+        kind: i === 1 ? "set" : i === 2 ? "broad" : "exact",
+      })),
+    };
+  };
+  return {
+    name: "wishlist",
+    path: "/players/trade",
+    arrange(server) {
+      mode = "empty";
+      server.set("getMyCardStats", { ...OWNS, cards: [] });
+      if (LABEL === "after") {
+        server.set("getWishlistState", answer);
+        server.set("wishlistRequest", answer);
+      }
+      server.set(
+        "getClaimRoster",
+        PLAYERS.map((p) => ({
+          id: p.pid,
+          name: p.pid === PLAYERS[1].pid ? title : p.name,
+          reachable: true,
+        })),
+      );
+      server.set("getTradeSpares", {
+        participantId: PLAYERS[0].pid,
+        ownedRoster: [],
+        roster: [],
+        blocked: [],
+        secrets: [
+          mine,
+          { ...mine, tier: "rare", pullId: "rare" },
+          other,
+          { ...other, pullId: "second" },
+        ],
+      });
+      server.set(
+        "openPack",
+        packResponse([
+          rosterSlot("ep-alice"),
+          rosterSlot("ep-bob"),
+          secretSlot({
+            duplicate: true,
+            tierBefore: "rare",
+            card: { ...SECRET_CARD, tier: "legendary", name: "Sammi Baker" },
+          }),
+        ]),
+      );
+      server.set("getPullSummary", {
+        eligible: true,
+        showName: false,
+        indicator: true,
+        unread: false,
+        today: leagueDay(),
+        latest: null,
+        week: 0,
+      });
+      server.set("takePullInvitation", { show: true });
+      server.set("getCommunitySummary", {
+        scope: key,
+        enabled: true,
+        reactions: true,
+        trades: true,
+        privacy: true,
+        key,
+        detail: null,
+      });
+      server.set("communityRequest", {
+        key,
+        kind: "legendary",
+        day: leagueDay(),
+        headline: "Alice Ace pulled a Legendary.",
+        mine: true,
+        reaction: { cheer: 0, frame: 0, sign: 0, choice: null, version: 1 },
+        posted: null,
+        token: key,
+      });
+    },
+    async ready(page) {
+      await expect(page.getByRole("button", { name: "Make an offer" })).toBeVisible({
+        timeout: 90000,
+      });
+    },
+    async act(page) {
+      page.setDefaultTimeout(90000);
+      const initialViewport = page.viewportSize();
+      const dir = path.join(OUT, LABEL, "wishlist", String(initialViewport?.width));
+      fs.mkdirSync(dir, { recursive: true });
+      const snap = async (name: string) => {
+        for (const [width, height, large] of [
+          [390, 844, 0],
+          [320, 568, 0],
+          [740, 360, 0],
+          [1280, 800, 0],
+          [390, 844, 1],
+        ]) {
+          await page.setViewportSize({ width, height });
+          await page.evaluate((big) => {
+            document.documentElement.style.fontSize = big ? "200%" : "";
+          }, large);
+          await page.waitForTimeout(320);
+          await page.screenshot({
+            path: path.join(dir, `${name}-${width}${large ? "-large" : ""}.png`),
+            animations: "disabled",
+          });
+        }
+        await page.evaluate(() => {
+          document.documentElement.style.fontSize = "";
+        });
+      };
+      const trade = async (next: string) => {
+        mode = next;
+        await page.goto(`/players/trade${next === "off" || next === "new" ? "" : "?wishlist=1"}`);
+        await page.locator("h1").filter({ hasText: "Trading Post" }).first().waitFor();
+        if (next === "off") await page.getByRole("button", { name: "Make an offer" }).waitFor();
+        if (LABEL === "after" && next !== "off")
+          await page
+            .getByText(next === "new" ? "A card on your wishlist is available." : /My wishlist ·/u)
+            .first()
+            .waitFor();
+      };
+      for (const next of ["off", "empty", "private", "full", "new", "one", "stale", "mutual"]) {
+        // One baseline Trading Post serves every state that main lacks.
+        if (LABEL === "before" && next !== "off") continue;
+        await trade(next);
+        if (["mutual", "stale"].includes(next) && LABEL === "after") {
+          await page.getByRole("button", { name: /See match with/u }).click();
+          await page
+            .getByText(next === "stale" ? /This trade changed/u : /You’ll review/u)
+            .first()
+            .waitFor();
+        }
+        await snap(next);
+      }
+      if (LABEL === "after") {
+        await page.getByRole("button", { name: "Build offer" }).click();
+        await page.getByRole("button", { name: "Review", exact: true }).waitFor();
+      }
+      if (LABEL === "after") await snap("draft");
+      await page.goto("/players/ep-alice");
+      await page
+        .getByText(/You have not found this card/u)
+        .first()
+        .waitFor();
+      await page
+        .getByText(/You have not found this card/u)
+        .first()
+        .evaluate((el) => el.scrollIntoView({ block: "center" }));
+      await snap("missing");
+      await page.goto("/players/pack");
+      await expect(sealedPack(page)).toBeVisible({ timeout: 90000 });
+      await toSummary(page);
+      await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+      await page
+        .getByText("Sammi Baker", { exact: true })
+        .last()
+        .evaluate((el) => el.scrollIntoView({ block: "center" }));
+      await snap("recap");
+      await page
+        .getByText("Let people know it was you")
+        .first()
+        .evaluate((el) => el.scrollIntoView({ block: "center" }));
+      await snap("neighbors");
+      await trade("private");
+      if (initialViewport) await page.setViewportSize(initialViewport);
+    },
+  };
+}
+
 const SCENES: Scene[] = [
+  {
+    name: "wishlist-guest",
+    member: false,
+    path: "/players/trade",
+    ready: async (page) => {
+      await page
+        .getByText(/Swap a spare for one/u)
+        .first()
+        .waitFor({ timeout: 90000 });
+    },
+  },
+  wishlistScene(),
   communityScene(),
   ...["row", "named", "anonymous", "empty", "large", "denied", "grouped", "card", "privacy"].map(
     pullScene,
@@ -1465,7 +1722,7 @@ test.describe("factory screenshots", () => {
       // prettier-ignore
       test(`${scene.name} @ ${vp.name}`, async ({ browser }) => {
         // A scene that cannot reach its state should fail fast.
-        test.setTimeout(scene.name === "community" ? 480_000 : 60_000);
+        test.setTimeout(["community","wishlist"].includes(scene.name) ? 480_000 : 60_000);
         const reducedMotion = scene.motion ? "no-preference" : "reduce";
         const context = await browser.newContext(
           vp.phone

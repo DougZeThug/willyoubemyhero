@@ -1,3 +1,11 @@
+import { useSendOutcome } from "@/hooks/use-send-outcome";
+import { useBackStep } from "@/hooks/use-back-step";
+import { Activity } from "react";
+import { takePrint } from "@/lib/wish-focus";
+import type { MatchSeed } from "@/lib/match-draft";
+import { wishInput } from "@/lib/wishlist";
+import { WishLine, Wishlist } from "@/components/wishlist";
+import { useWishlist } from "@/hooks/use-wishlist";
 import { errorMessage } from "@/lib/errors";
 import { useTransientId } from "@/hooks/use-transient-id";
 import {
@@ -9,7 +17,7 @@ import {
 } from "@/lib/query-keys";
 import { memberIdentityOrNull } from "@/lib/identity";
 import { createFileRoute, useCanGoBack, useNavigate, useRouter } from "@tanstack/react-router";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
@@ -35,7 +43,7 @@ import { useTradeFeed, useTradeOffers, useTradeSpares } from "@/hooks/use-trades
 import { markTradeOffersSeen } from "@/hooks/use-trade-badge";
 import { useDocumentVisible } from "@/hooks/use-document-visible";
 import { takeTradeIntent, type TradeIntent } from "@/lib/trade-intent";
-import { useTradeAsk } from "@/hooks/use-trade-ask";
+import { useTradeAsk, useWaitingAsk } from "@/hooks/use-trade-ask";
 import { gainOf as gainOver, type GainOf } from "@/lib/trade-gain";
 import { stagedTitles, type Staged } from "@/lib/trade-staging";
 import { sparesIn } from "@/lib/spare-titles";
@@ -69,7 +77,8 @@ export const Route = createFileRoute("/players/trade")({
    * router-core treat the key as REQUIRED at every call site, and three other
    * screens link here without it.
    */
-  validateSearch: (search: Record<string, unknown>): { make?: 1 } => ({
+  validateSearch: (search: Record<string, unknown>): { make?: 1; wishlist?: 1 } => ({
+    wishlist: search.wishlist === 1 || search.wishlist === "1" ? 1 : undefined,
     make: search.make === 1 || search.make === "1" ? 1 : undefined,
   }),
   head: () => ({
@@ -108,14 +117,13 @@ function readState(q: {
   return q.isError || (q.isPending && q.isPaused) ? "failed" : q.isPending ? "loading" : "ready";
 }
 
-// eslint-disable-next-line complexity -- over the cap before the cap existed; split it rather than grow it
-function TradePage() {
+function useTradeContext() {
   const { event, bundle, loading, error, realtimeDegraded } = useEventBundle();
   const me = useMemberSession();
   const navigate = useNavigate();
   const router = useRouter();
   const canGoBack = useCanGoBack();
-  const { make } = Route.useSearch();
+
   const { loading: authLoading } = useAuthUser();
   const qc = useQueryClient();
   const cards = useEventCardUrls(event?.id ?? null);
@@ -146,45 +154,57 @@ function TradePage() {
    */
   const [completions, setCompletions] = useState<CompletedCollection[]>([]);
 
-  /**
-   * The card somebody tapped "Offer this card" or "Ask for this card" on (§6).
-   *
-   * Taken in a state initialiser, so it is consumed exactly once per arrival at
-   * this route: a second visit is a blank builder, which is what an intent left
-   * lying around would quietly stop being. Kept here rather than in the builder
-   * because the builder is not mounted when the route arrives.
-   *
-   * CLEARED the moment the builder has it, and that is load-bearing rather than
-   * tidiness — see the effect below.
-   */
-  const [intent, setIntent] = useState<TradeIntent | null>(() => takeTradeIntent());
-  /** The same thing from somebody who had to go and get a name first. */
-  const [arrivals, setArrivals] = useState(0);
-  const arrive = useCallback((wanted: TradeIntent) => {
-    setIntent(wanted);
-    setArrivals((n) => n + 1);
-  }, []);
-  const builderOpen = make === 1;
-  const asking = useTradeAsk(event?.id ?? null, bundle, arrive, builderOpen);
+  async function refreshMine() {
+    await Promise.all([
+      qc.invalidateQueries({ queryKey: tradeOffersKey(myId) }),
+      qc.invalidateQueries({ queryKey: tradeFeedKey(event?.id) }),
+      // The collection caches too, rather than leaving them to the realtime
+      // handler in useTradeFeed. That handler is what updates everybody ELSE, and
+      // it is the wrong thing to depend on for the person who just pressed
+      // accept: the channel may still be subscribing when they arrive from the
+      // vault and act immediately, and realtime may be unavailable entirely.
+      // `my-card-stats` holds for 60s and `my-secrets` for five minutes, so
+      // getting this wrong shows somebody their pre-trade collection for minutes.
+      invalidateCardsMoved(qc, {
+        eventId: event?.id,
+        participantId: myId,
+        actor: memberIdentityOrNull(myId),
+      }),
+    ]);
+  }
 
-  // Reading the inbox is what clears the dot, so it goes as soon as the list is on the screen
-  // rather than on a tap nobody would think to make. Only then: an offer that comes in while
-  // somebody reads the Feed, or puts one of their own together over all of this, or has the phone
-  // in their pocket, is one they have not seen. Above the signed-out gate below, because hooks
-  // cannot live behind an early return.
-  const visible = useDocumentVisible();
-  const reading = visible && tab === "inbox" && !builderOpen && !intent;
-  useEffect(() => {
-    if (!offers.data || !reading) return;
-    markTradeOffersSeen(offers.data.inbox.map((o) => o.id));
-  }, [offers.data, reading]);
+  return {
+    event,
+    bundle,
+    loading,
+    error,
+    realtimeDegraded,
+    me,
+    navigate,
+    router,
+    canGoBack,
+    authLoading,
+    qc,
+    cards,
+    backUrl,
+    offline,
+    myId,
+    offers,
+    feed,
+    tab,
+    setTab,
+    pending,
+    setPending,
+    highlightId,
+    setHighlightId,
+    completions,
+    setCompletions,
+    refreshMine,
+  };
+}
+type TradeContext = ReturnType<typeof useTradeContext>;
 
-  const acceptFn = useServerFn(acceptTradeOffer);
-  const declineFn = useServerFn(declineTradeOffer);
-  const cancelFn = useServerFn(cancelTradeOffer);
-  const proposeFn = useServerFn(createTradeOffer);
-  const reopenFn = useServerFn(reopenTradeOffer);
-
+function useTradeInventory({ bundle, cards, myId, event }: TradeContext) {
   // The same list /claim reads, but a different column of it: `reachable`, which
   // is "claimed a code OR signed into an account". create_trade_offer applies the
   // same test, so the picker and the server agree about who can be offered to.
@@ -240,17 +260,45 @@ function TradePage() {
   const heldOf: HeldOf = (item) => mineOf(item)?.count ?? null;
   const gainOf: GainOf = (item, leaving) => gainOver(item, mineOf(item)?.best, leaving);
 
-  function openBuilder() {
-    void navigate({ to: ".", search: (old) => ({ ...old, make: 1 as const }) });
-  }
+  return {
+    roster,
+    nameOf,
+    rarities,
+    lookup,
+    knownAs,
+    counterparties,
+    spareCount,
+    faceOf,
+    heldOf,
+    gainOf,
+  };
+}
 
-  function closeBuilder() {
-    // Back rather than a fresh navigate, so the history entry the open pushed is
-    // spent rather than stacked — otherwise Back reopens what you just cancelled.
-    if (canGoBack) router.history.back();
-    else void navigate({ to: ".", search: {}, replace: true });
-  }
+function useTradeArrival({ event, bundle, myId, navigate }: TradeContext) {
+  const { make, wishlist } = Route.useSearch();
+  /**
+   * The card somebody tapped "Offer this card" or "Ask for this card" on (§6).
+   *
+   * Taken in a state initialiser, so it is consumed exactly once per arrival at
+   * this route: a second visit is a blank builder, which is what an intent left
+   * lying around would quietly stop being. Kept here rather than in the builder
+   * because the builder is not mounted when the route arrives.
+   *
+   * CLEARED the moment the builder has it, and that is load-bearing rather than
+   * tidiness — see the effect below.
+   */
+  const [intent, setIntent] = useState<TradeIntent | null>(() => takeTradeIntent());
+  /** The same thing from somebody who had to go and get a name first. */
+  const [arrivals, setArrivals] = useState(0);
+  const arrive = useCallback((wanted: TradeIntent) => {
+    setIntent(wanted);
+    setArrivals((n) => n + 1);
+  }, []);
+  const builderOpen = make === 1;
+  const waitingAsk = useWaitingAsk();
+  const asking = useTradeAsk(event?.id ?? null, bundle, arrive, builderOpen);
 
+  const wishOpen = wishlist === 1 && !builderOpen && !intent && !waitingAsk;
   /**
    * An intent opens the builder on arrival, REPLACING the entry rather than
    * pushing one.
@@ -278,28 +326,183 @@ function TradePage() {
       setIntent(null);
       return;
     }
-    void navigate({ to: ".", search: { make: 1 as const }, replace: true });
+    navigate({ to: ".", search: { make: 1 as const }, replace: true });
   }, [intent, builderOpen, myId, navigate]);
 
-  async function refreshMine() {
-    await Promise.all([
-      qc.invalidateQueries({ queryKey: tradeOffersKey(myId) }),
-      qc.invalidateQueries({ queryKey: tradeFeedKey(event?.id) }),
-      // The collection caches too, rather than leaving them to the realtime
-      // handler in useTradeFeed. That handler is what updates everybody ELSE, and
-      // it is the wrong thing to depend on for the person who just pressed
-      // accept: the channel may still be subscribing when they arrive from the
-      // vault and act immediately, and realtime may be unavailable entirely.
-      // `my-card-stats` holds for 60s and `my-secrets` for five minutes, so
-      // getting this wrong shows somebody their pre-trade collection for minutes.
-      invalidateCardsMoved(qc, {
-        eventId: event?.id,
-        participantId: myId,
-        actor: memberIdentityOrNull(myId),
-      }),
-    ]);
+  return { intent, setIntent, arrivals, builderOpen, waitingAsk, asking, wishOpen, wishlist };
+}
+type Arrival = ReturnType<typeof useTradeArrival>;
+
+function useDraftState({ me, navigate, router }: TradeContext, builderOpen: boolean) {
+  const wishes = useWishlist(true);
+  const [focus, setFocus] = useState(takePrint);
+  const [draft, seed] = useState<MatchSeed | null>();
+  const finishing = useRef(false);
+  const review = useBackStep("matchedReview", () => {
+    if (finishing.current) {
+      finishing.current = false;
+      navigate({ to: ".", search: {}, replace: true });
+    }
+  });
+  function leaveSent() {
+    if (router.history.location.state.matchedReview) {
+      finishing.current = true;
+      review.back();
+    } else navigate({ to: ".", search: {}, replace: true });
+  }
+  const [owner, bindOwner] = useState(wishes.owner);
+  const suspended = Boolean(draft) && owner === wishes.owner && wishes.suspended;
+  const current = suspended
+    ? draft
+    : draft && draft.scope === wishes.state?.scope && wishes.state.available && wishes.state.joined
+      ? draft
+      : undefined;
+  // Navigation is asynchronous. Only a transition *out* of the builder discards its seed.
+  const [wasOpen, setWasOpen] = useState(builderOpen);
+  if (builderOpen !== wasOpen) {
+    setWasOpen(builderOpen);
+    if (!builderOpen) seed(() => undefined);
+  }
+  if (builderOpen && draft && !current) seed(null);
+  const [unresolved, setUncertain, resolveStatus] = useSendOutcome(me);
+  const uncertain = unresolved && unresolved.scope === wishes.state?.scope ? unresolved : undefined;
+  return {
+    focus,
+    setFocus,
+    wishes,
+    draft,
+    seed,
+    bindOwner,
+    suspended,
+    current,
+    review,
+    leaveSent,
+    unresolved,
+    uncertain,
+    setUncertain,
+    resolveStatus,
+  };
+}
+type DraftState = ReturnType<typeof useDraftState>;
+
+function useInboxRead(
+  { tab, offers }: TradeContext,
+  { wishlist, waitingAsk, builderOpen, intent }: Arrival,
+  { wishes, uncertain, unresolved }: DraftState,
+) {
+  // Reading the inbox is what clears the dot, so it goes as soon as the list is on the screen
+  // rather than on a tap nobody would think to make. Only then: an offer that comes in while
+  // somebody reads the Feed, or puts one of their own together over all of this, or has the phone
+  // in their pocket, is one they have not seen. Above the signed-out gate below, because hooks
+  // cannot live behind an early return.
+  const visible = useDocumentVisible();
+  const reading =
+    (!unresolved || Boolean(wishes.state && !uncertain)) &&
+    !wishlist &&
+    !waitingAsk &&
+    visible &&
+    tab === "inbox" &&
+    !builderOpen &&
+    !intent;
+  useEffect(() => {
+    if (!offers.data || !reading) return;
+    markTradeOffersSeen(offers.data.inbox.map((o) => o.id));
+  }, [offers.data, reading]);
+}
+
+function useTradePage() {
+  const context = useTradeContext();
+  const {
+    router,
+    navigate,
+    canGoBack,
+    setTab,
+    setHighlightId,
+    refreshMine,
+    setCompletions,
+    myId,
+    offers,
+    qc,
+    setPending,
+  } = context;
+  const inventory = useTradeInventory(context);
+  const { nameOf, rarities } = inventory;
+  const arrival = useTradeArrival(context);
+  const { wishOpen } = arrival;
+  const matches = useDraftState(context, arrival.builderOpen);
+  const {
+    review,
+    current,
+    wishes,
+    resolveStatus,
+    seed,
+    uncertain,
+    bindOwner,
+    leaveSent,
+    setUncertain,
+  } = matches;
+  useInboxRead(context, arrival, matches);
+  const acceptFn = useServerFn(acceptTradeOffer);
+  const declineFn = useServerFn(declineTradeOffer);
+  const cancelFn = useServerFn(cancelTradeOffer);
+  const proposeFn = useServerFn(createTradeOffer);
+  const reopenFn = useServerFn(reopenTradeOffer);
+
+  function openBuilder() {
+    seed(() => undefined);
+    navigate({ to: ".", search: (old) => ({ ...old, make: 1 as const }) });
   }
 
+  function closeBuilder() {
+    // Back rather than a fresh navigate, so the history entry the open pushed is
+    // spent rather than stacked — otherwise Back reopens what you just cancelled.
+    if (canGoBack) router.history.back();
+    else navigate({ to: ".", search: {}, replace: true });
+  }
+
+  async function reconcile(receipt: Pick<MatchSeed, "scope" | "key">) {
+    try {
+      const result = await wishes.request({
+        action: "outcome",
+        scope: receipt.scope,
+        key: receipt.key,
+      });
+      if (!result || !resolveStatus(receipt)) return;
+      if (result.offerId) {
+        setTab("sent");
+        setHighlightId(result.offerId);
+        leaveSent();
+        await refreshMine();
+      } else if (result.unknown || !result.replacement) {
+        // Never infer a failed Send from an expired status record.
+        setTab("sent");
+        leaveSent();
+        toast.error("Couldn’t confirm that offer. Check Sent before making another.");
+        await refreshMine();
+      } else {
+        const nextKey = result.replacement;
+        seed((previous) =>
+          previous?.key === receipt.key && previous.scope === receipt.scope
+            ? { ...previous, key: nextKey }
+            : previous,
+        );
+        if (router.history.location.state.matchedReview) review.back();
+        toast.error(
+          current
+            ? "No offer was sent. Review your cards again."
+            : "No offer was sent. Check matches again.",
+        );
+      }
+    } catch {
+      // A failed status check never retries a write.
+    }
+  }
+  function build(selection: MatchSeed) {
+    if (uncertain || !wishOpen || selection.scope !== wishes.state?.scope) return;
+    bindOwner(wishes.owner);
+    seed(selection);
+    navigate({ to: ".", search: { make: 1 }, resetScroll: false, replace: true });
+  }
   async function accept(offerId: string, reviewed: string[]) {
     setPending(offerId);
     try {
@@ -358,7 +561,7 @@ function TradePage() {
           // one place not to do — it fired a literal "podium" whatever landed, so
           // a dnf card came in gold and a base one read as a podium finish. The
           // map it needs has been sitting in scope for the tiles all along.
-          void burst(
+          burst(
             arrivalRarity(
               [...(offers.data?.inbox ?? []), ...(offers.data?.outbox ?? [])].find(
                 (o) => o.id === offerId,
@@ -439,7 +642,7 @@ function TradePage() {
           duration: 5000,
           action: {
             label: "Undo",
-            onClick: () => void undoResolve(offerId, kind),
+            onClick: () => undoResolve(offerId, kind),
           },
         });
       } else toast("That offer was already settled");
@@ -462,33 +665,89 @@ function TradePage() {
     recipientId: string;
     give: Staged[];
     want: Staged[];
+    match?: MatchSeed;
+    reviewed?: string[];
   }): Promise<string | null> {
     setPending("compose");
     try {
-      const res = await proposeFn({
-        data: {
-          recipientId: offer.recipientId,
-          give: offer.give.map((s) => s.payload),
-          want: offer.want.map((s) => s.payload),
-        },
-      });
+      const matched = offer.match;
+      const res = matched
+        ? await wishes.request(
+            wishInput.parse({
+              action: "send",
+              scope: matched.scope,
+              reviewed: offer.reviewed,
+              key: matched.key,
+              recipientId: offer.recipientId,
+              give: offer.give.map((s) => s.payload),
+              want: offer.want.map((s) => s.payload),
+            }),
+          )
+        : await proposeFn({
+            data: {
+              recipientId: offer.recipientId,
+              give: offer.give.map((s) => s.payload),
+              want: offer.want.map((s) => s.payload),
+            },
+          });
+      if (!res || !("offerId" in res)) {
+        toast.error(
+          res && "open" in res
+            ? "An offer is already open. Check Inbox or Sent."
+            : "This trade changed. Check matches again.",
+        );
+        return null;
+      }
       cue("stamp");
       toast.success(`Offer sent to ${nameOf(offer.recipientId)}`);
       setTab("sent");
       setHighlightId(res.offerId);
       // Replace rather than history.back(): back out of a SENT offer must not be
       // able to reopen a builder holding cards that have already moved.
-      void navigate({ to: ".", search: {}, replace: true });
+      leaveSent();
       await refreshMine();
       return res.offerId;
     } catch (e) {
-      toast.error(errorMessage(e, "Could not send that offer"));
+      if (offer.match) {
+        setUncertain({ scope: offer.match.scope, key: offer.match.key });
+        await reconcile(offer.match);
+      } else toast.error(errorMessage(e, "Could not send that offer"));
       return null;
     } finally {
       setPending(null);
     }
   }
 
+  return {
+    ...context,
+    ...inventory,
+    ...arrival,
+    ...matches,
+    openBuilder,
+    closeBuilder,
+    reconcile,
+    build,
+    accept,
+    resolve,
+    propose,
+  };
+}
+type TradeView = ReturnType<typeof useTradePage>;
+type MemberView = { view: TradeView; me: NonNullable<TradeView["me"]> };
+
+function TradePage() {
+  const view = useTradePage();
+  const {
+    me,
+    authLoading,
+    asking,
+    loading,
+    bundle,
+    backUrl,
+    openBuilder,
+    realtimeDegraded,
+    error,
+  } = view;
   // Null on the first render whether or not a token exists — useMemberSession
   // hydrates in an effect so server and client agree — so this must not be read
   // as "signed out" until the query below has something to say.
@@ -513,7 +772,7 @@ function TradePage() {
                 roster={
                   loading ? null : (bundle?.participants ?? []).map((p) => p.participant.name)
                 }
-                back={cardBack.data?.urls ?? null}
+                back={backUrl}
               />
             </GuestTab>
           )}
@@ -522,12 +781,43 @@ function TradePage() {
     );
   }
 
-  const inbox = offers.data?.inbox ?? [];
-  const outbox = offers.data?.outbox ?? [];
-  const recent = offers.data?.recent ?? [];
-
   return (
     <div className="card-bg min-h-[var(--page-min-h)]">
+      <TradeOverlays view={view} />
+      <DraftStatus view={view} />
+      <TradeComposer view={view} me={me} />
+      <div className="nf-page">
+        <Header onOffer={openBuilder} />
+        {/* The same banner five other screens show. This one watches the event
+          channel too and said nothing when it went down — a frozen screen
+          with no signal is the exact failure the health states exist for. */}
+        {(realtimeDegraded || Boolean(error)) && <FeedDegradedBanner className="mt-3" />}
+
+        <div className="nf-cols">
+          <TradeInbox view={view} me={me} />
+          <TradeShelf view={view} me={me} />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function TradeOverlays({ view }: { view: TradeView }) {
+  const {
+    completions,
+    setCompletions,
+    wishOpen,
+    uncertain,
+    wishes,
+    lookup,
+    backUrl,
+    build,
+    focus,
+    setFocus,
+    closeBuilder,
+  } = view;
+  return (
+    <>
       {/* Outside the page column and above everything, the same way the pack
           screen mounts it. Shifting the queue on dismiss is what plays the second
           one when a single trade closed two sets. */}
@@ -539,7 +829,7 @@ function TradePage() {
           reached a phone. The builder claims the screen the other way instead —
           it paints over the nav at z-50 and traps focus — so nothing is lost by
           leaving the flag alone. */}
-      <PresentationMode active={!!completions[0]} />
+      <PresentationMode active={Boolean(completions[0])} />
       {completions[0] && (
         <CollectionComplete
           key={completions[0].collection}
@@ -549,98 +839,228 @@ function TradePage() {
         />
       )}
 
-      {builderOpen && (
-        <TradeBuilder
-          // It reads `intent` once, as it opens. One that was opened a moment too soon for the
-          // card they came to ask for starts again with it.
-          key={arrivals}
+      {wishOpen && !uncertain && (
+        <Wishlist
+          key={wishes.id}
+          w={wishes}
+          lookup={lookup}
+          backUrl={backUrl}
+          build={build}
+          clearFocus={() => setFocus(null)}
+          focus={focus && focus.scope === wishes.state?.scope ? focus.focus : undefined}
+          close={closeBuilder}
+        />
+      )}
+    </>
+  );
+}
+
+function DraftStatus({ view }: { view: TradeView }) {
+  const {
+    builderOpen,
+    draft,
+    current,
+    closeBuilder,
+    uncertain,
+    suspended,
+    reconcile,
+    offline,
+    wishes,
+  } = view;
+  return (
+    <>
+      {builderOpen && draft !== undefined && !current && (
+        <div className="fixed inset-0 z-50 bg-ink p-6" role="alert">
+          This trade changed. Check matches again.{" "}
+          <button className="nf-btn" onClick={closeBuilder}>
+            Back
+          </button>
+        </div>
+      )}
+      {uncertain && !suspended && (
+        <div role="alert" className="fixed inset-0 z-50 bg-ink p-6">
+          Couldn’t confirm whether your offer was sent.
+          <button className="nf-btn" onClick={() => reconcile(uncertain)}>
+            Check Sent
+          </button>
+        </div>
+      )}
+      {builderOpen && suspended && (
+        <div role="status" className="fixed inset-0 z-50 bg-ink p-6">
+          {offline ? "Connect to check matches" : "Checking this trade…"}
+          <button onClick={() => wishes.retry()}>Try again</button>
+          <button onClick={closeBuilder}>Back</button>
+        </div>
+      )}
+    </>
+  );
+}
+
+function reviewItem({ item }: Staged) {
+  return item.kind === "roster"
+    ? { kind: item.kind, cardCopyId: item.copyId }
+    : { kind: item.kind, secretPullId: item.pullId };
+}
+
+function TradeComposer({ view, me }: MemberView) {
+  const {
+    builderOpen,
+    draft,
+    current,
+    suspended,
+    uncertain,
+    arrivals,
+    review,
+    wishes,
+    counterparties,
+    roster,
+    nameOf,
+    lookup,
+    backUrl,
+    heldOf,
+    gainOf,
+    knownAs,
+    event,
+    offline,
+    pending,
+    intent,
+    propose,
+    closeBuilder,
+  } = view;
+  if (!builderOpen || (draft !== undefined && !current)) return null;
+  return (
+    <Activity mode={suspended || uncertain ? "hidden" : "visible"}>
+      <TradeBuilder
+        // It reads `intent` once, as it opens. One that was opened a moment too soon for the
+        // card they came to ask for starts again with it.
+        key={me.participantId + arrivals + String(current?.scope)}
+        review={current ? review : undefined}
+        seed={current ?? undefined}
+        checkMatch={async (selection, give, want) => {
+          const result = await wishes.request({
+            action: "review",
+            scope: selection.scope,
+            key: selection.key,
+            give: give.map(reviewItem),
+            want: want.map(reviewItem),
+          });
+          return result?.last ?? null;
+        }}
+        me={me.participantId}
+        counterparties={counterparties}
+        partners={readState(roster)}
+        onRetryPartners={() => roster.refetch()}
+        nameOf={nameOf}
+        lookup={lookup}
+        backUrl={backUrl}
+        heldOf={heldOf}
+        gainOf={gainOf}
+        knownAs={knownAs}
+        outOfSeason={!event}
+        offline={offline}
+        sending={pending === "compose"}
+        intent={current ? null : intent}
+        onSend={propose}
+        onClose={closeBuilder}
+      />
+    </Activity>
+  );
+}
+
+function TradeInbox({ view, me }: MemberView) {
+  const {
+    offers,
+    wishes,
+    tab,
+    setTab,
+    heldOf,
+    gainOf,
+    nameOf,
+    lookup,
+    backUrl,
+    pending,
+    offline,
+    accept,
+    resolve,
+    highlightId,
+    roster,
+    counterparties,
+    spareCount,
+    feed,
+    openBuilder,
+    faceOf,
+  } = view;
+  const inbox = offers.data?.inbox ?? [];
+  const outbox = offers.data?.outbox ?? [];
+  const recent = offers.data?.recent ?? [];
+
+  return (
+    <div className="min-w-0">
+      {wishes.state && <WishLine className="mb-4 min-[60rem]:hidden!" state={wishes.state} />}
+      <PageTabs
+        label="Trading Post sections"
+        tab={tab}
+        onTab={setTab}
+        tabs={[
+          { key: "inbox", label: "Inbox", count: inbox.length },
+          { key: "sent", label: "Sent", count: outbox.length },
+          { key: "feed", label: "Feed" },
+        ]}
+      />
+
+      {tab !== "feed" ? (
+        <TradeOffersPanel
+          show={tab}
+          heldOf={heldOf}
+          gainOf={gainOf}
           me={me.participantId}
-          counterparties={counterparties}
-          partners={readState(roster)}
-          onRetryPartners={() => void roster.refetch()}
+          inbox={inbox}
+          outbox={outbox}
+          recent={recent}
+          read={readState(offers)}
+          retry={{ run: () => offers.refetch(), busy: offers.isFetching }}
           nameOf={nameOf}
           lookup={lookup}
           backUrl={backUrl}
-          heldOf={heldOf}
-          gainOf={gainOf}
-          knownAs={knownAs}
-          outOfSeason={!event}
+          pending={pending}
           offline={offline}
-          sending={pending === "compose"}
-          intent={intent}
-          onSend={propose}
-          onClose={closeBuilder}
+          onAccept={accept}
+          onDecline={(id) => resolve(id, "decline")}
+          onCancel={(id) => resolve(id, "cancel")}
+          highlightId={highlightId}
+          reachableCount={roster.data ? counterparties.length : null}
+          spareCount={spareCount}
+          latest={feed.data?.[0]}
+          onStart={openBuilder}
+        />
+      ) : (
+        <TradeFeedPanel
+          entries={feed.data ?? []}
+          nameOf={nameOf}
+          loading={feed.isPending}
+          failed={feed.isError}
+          faceOf={faceOf}
+          backUrl={backUrl}
         />
       )}
+    </div>
+  );
+}
 
-      <div className="nf-page">
-        <Header onOffer={openBuilder} />
-        {/* The same banner five other screens show. This one watches the event
-          channel too and said nothing when it went down — a frozen screen
-          with no signal is the exact failure the health states exist for. */}
-        {(realtimeDegraded || !!error) && <FeedDegradedBanner className="mt-3" />}
-
-        <div className="nf-cols">
-          <div className="min-w-0">
-            <PageTabs
-              label="Trading Post sections"
-              tab={tab}
-              onTab={setTab}
-              tabs={[
-                { key: "inbox", label: "Inbox", count: inbox.length },
-                { key: "sent", label: "Sent", count: outbox.length },
-                { key: "feed", label: "Feed" },
-              ]}
-            />
-
-            {tab !== "feed" ? (
-              <TradeOffersPanel
-                show={tab}
-                heldOf={heldOf}
-                gainOf={gainOf}
-                me={me.participantId}
-                inbox={inbox}
-                outbox={outbox}
-                recent={recent}
-                read={readState(offers)}
-                retry={{ run: () => void offers.refetch(), busy: offers.isFetching }}
-                nameOf={nameOf}
-                lookup={lookup}
-                backUrl={backUrl}
-                pending={pending}
-                offline={offline}
-                onAccept={accept}
-                onDecline={(id) => void resolve(id, "decline")}
-                onCancel={(id) => void resolve(id, "cancel")}
-                highlightId={highlightId}
-                reachableCount={roster.data ? counterparties.length : null}
-                spareCount={spareCount}
-                latest={feed.data?.[0]}
-                onStart={openBuilder}
-              />
-            ) : (
-              <TradeFeedPanel
-                entries={feed.data ?? []}
-                nameOf={nameOf}
-                loading={feed.isPending}
-                failed={feed.isError}
-                faceOf={faceOf}
-                backUrl={backUrl}
-              />
-            )}
-          </div>
-          {/* What there is to trade with, one tap from being on the table. */}
-          <TradeTray
-            me={me.participantId}
-            lookup={lookup}
-            outOfSeason={!event}
-            onPick={(picked) => {
-              setIntent(picked);
-              openBuilder();
-            }}
-          />
-        </div>
-      </div>
+function TradeShelf({ view, me }: MemberView) {
+  const { wishes, lookup, event, setIntent, openBuilder } = view;
+  return (
+    <div className="min-w-0">
+      <div className="max-[60rem]:hidden">{wishes.state && <WishLine state={wishes.state} />}</div>
+      <TradeTray
+        me={me.participantId}
+        lookup={lookup}
+        outOfSeason={!event}
+        onPick={(picked) => {
+          setIntent(picked);
+          openBuilder();
+        }}
+      />
     </div>
   );
 }

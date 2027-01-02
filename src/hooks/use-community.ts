@@ -1,14 +1,14 @@
-import { useCallback, useEffect, useSyncExternalStore } from "react";
+import { useCallback } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { useAuthUser } from "./use-account";
-import { useDocumentVisible } from "./use-document-visible";
-import { isOnlineNow, useIsOnline } from "./use-online";
-import { useAccountSyncState } from "@/lib/account-sync-state";
-import { getMemberToken, useMemberSession, type MemberSession } from "@/lib/member-token";
+import { useFreshThrough, usePrivateSession } from "./use-private-session";
+import { isOnlineNow } from "./use-online";
+import { getMemberToken, type MemberSession } from "@/lib/member-token";
 import { communityRequest, getCommunitySummary } from "@/lib/community.functions";
 import type { CommunityInput, CommunityOutput } from "@/lib/community";
 import { communitySummaryKey } from "@/lib/query-keys";
+
+export { useFreshThrough };
 
 let serial = 0;
 const generations = new WeakMap<MemberSession, number>();
@@ -30,53 +30,8 @@ export function takeCommunityTarget() {
   return entry && entry.until > Date.now() && entry.generation === serial ? entry.key : null;
 }
 
-export function useFreshThrough(timestamp: number) {
-  const subscribe = useCallback(
-    (notify: () => void) => {
-      if (!timestamp) return () => undefined;
-      const timer = setTimeout(notify, Math.max(0, timestamp + 60000 - Date.now()));
-      return () => clearTimeout(timer);
-    },
-    [timestamp],
-  );
-  return useSyncExternalStore(
-    subscribe,
-    () => timestamp > 0 && Date.now() - timestamp < 60000,
-    () => false,
-  );
-}
-
-function useCommunitySession() {
-  const session = useMemberSession();
-  const account = useAuthUser();
-  const sync = useAccountSyncState();
-  const online = useIsOnline();
-  const visible = useDocumentVisible();
-  const blocked = account.unread || sync.status === "error";
-  const waiting =
-    account.loading ||
-    (account.user
-      ? sync.status !== "ready" || sync.userId !== account.user.id
-      : sync.status !== "idle");
-  const active = online && visible && !waiting ? session : null;
-  const id = active ? generation(active) : null;
-  const until = session?.expiresAt;
-  useEffect(() => {
-    if (!until) return undefined;
-    let timer: ReturnType<typeof setTimeout>;
-    function check(expiry: number) {
-      const left = expiry - Date.now();
-      if (left < 0) getMemberToken();
-      else timer = setTimeout(() => check(expiry), Math.min(2_000_000_000, left + 1));
-    }
-    check(until);
-    return () => clearTimeout(timer);
-  }, [until]);
-  return { active, id, session, online, waiting, blocked };
-}
-
 export function useCommunity() {
-  const { active, id, session, online, waiting, blocked } = useCommunitySession();
+  const { active, id, session, online, waiting, blocked } = usePrivateSession(generation);
   const call = useServerFn(communityRequest);
   const readSummary = useServerFn(getCommunitySummary);
   const qc = useQueryClient();

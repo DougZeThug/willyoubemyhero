@@ -1,3 +1,4 @@
+import { PausedWishlist } from "@/components/wish-line";
 import { CommunityEntry, PausedSharing } from "@/components/community-entry";
 import { useCommunity } from "@/hooks/use-community";
 import type { Summary } from "@/lib/community";
@@ -557,6 +558,7 @@ function Personal({
         />
         {openSettings && <PullSettingsEntry open={openSettings} />}
         {privacy && <PausedSharing />}
+        <PausedWishlist />
         <AccountPanel />
       </div>
     </section>

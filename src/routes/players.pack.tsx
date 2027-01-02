@@ -28,7 +28,7 @@ import { PackScene, type PackHold } from "@/components/pack-scene";
 import { PackStand } from "@/components/pack-stand";
 import { BEAT_MS, FACE_LANDS_AT, flipMsFor, type StandSlot } from "@/lib/stand-view";
 import { PresentationMode } from "@/components/presentation-mode";
-import { communityRecapDay } from "@/lib/community-recap";
+import { memberRecapDay } from "@/lib/recap-day";
 import { PackSummary } from "@/components/pack-summary";
 import { RevealAll } from "@/components/reveal-all";
 import { RecapIntroduction } from "@/components/recap-introduction";
@@ -1491,6 +1491,25 @@ function PackPage() {
         ? "waiting"
         : "failed";
 
+  const recapDay = memberRecapDay({
+    dealt,
+    identity,
+    actor,
+    dayKey,
+    slots,
+    standCount: standSlots.length,
+    blocked: [
+      presentingAny,
+      covered,
+      revealing,
+      autoRunning,
+      packFilm.film.up,
+      completion,
+      dueCompletions.length,
+      pendingCompletions.length,
+    ].some(Boolean),
+  });
+
   return (
     <div className="nf-pack" data-room={stage}>
       <PresentationMode active={presentingAny} />
@@ -1678,24 +1697,8 @@ function PackPage() {
               mySecretCards !== undefined &&
               collectedCount + mySecretCards.length === standSlots.length
             }
-            communityDay={communityRecapDay({
-              dealt,
-              identity,
-              actor,
-              dayKey,
-              slots,
-              standCount: standSlots.length,
-              blocked: [
-                presentingAny,
-                covered,
-                revealing,
-                autoRunning,
-                packFilm.film.up,
-                completion,
-                dueCompletions.length,
-                pendingCompletions.length,
-              ].some(Boolean),
-            })}
+            communityDay={recapDay}
+            wishDay={recapDay}
             justFinished={finishedHere}
             guest={!me}
             onLook={(id) => quiet.show(pulled.map(standIdOf), id)}

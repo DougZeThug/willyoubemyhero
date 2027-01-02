@@ -294,6 +294,8 @@ export const DEFAULT_RESPONSES: Responses = {
   // pullDevice endpoint stay unmatched until the specific test expects them.
   getCommunitySummary: null,
   communityRequest: null,
+  getWishlistState: null,
+  wishlistRequest: null,
   getPullSummary: null,
   getPullHistory: null,
   getPullMoment: null,
@@ -685,9 +687,14 @@ export async function stubServerFns(
     }
 
     const response = key ? responses[key] : null;
+    const request = route.request();
+    const payload = () =>
+      request.method() === "GET"
+        ? JSON.parse(new URL(request.url()).searchParams.get("payload") ?? "null")
+        : request.postDataJSON();
     const result =
       typeof response === "function"
-        ? await response((fromJSON(route.request().postDataJSON()) as { data: unknown }).data)
+        ? await response((fromJSON(payload()) as { data: unknown }).data)
         : response;
     await route.fulfill({
       status: 200,

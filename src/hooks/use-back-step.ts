@@ -21,6 +21,9 @@ declare module "@tanstack/react-router" {
     pullSettings?: true;
     pullViewer?: true;
     communitySheet?: true;
+    matchedReview?: true;
+    wishPage?: true;
+    wishPicker?: true;
   }
 }
 
@@ -31,6 +34,9 @@ type Step =
   | "recapIntro"
   | "pullSettings"
   | "pullViewer"
+  | "matchedReview"
+  | "wishPage"
+  | "wishPicker"
   | "communitySheet";
 
 // Browser history.go is asynchronous. A new community owner on the same

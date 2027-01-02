@@ -30,6 +30,15 @@ function nextPackSentence(resetsAt: string | null | undefined): string {
   return `That's today's pack. ${nextPackLabel(packResetAt(resetsAt, now), now)}`;
 }
 
+function safeRecap(
+  day: string | null | undefined,
+  slots: StandSlot[],
+  revealed: number[],
+  ...blocked: boolean[]
+) {
+  return !blocked.some(Boolean) && slots.every((_, i) => revealed.includes(i)) ? day : null;
+}
+
 const COUNTS = ["", "", "two", "three", "four", "five"];
 const cardsInWords = (n: number) => (n === 1 ? "card" : `${COUNTS[n] ?? n} cards`);
 
@@ -49,6 +58,7 @@ export function PackSummary({
   progress,
   firstPack,
   justFinished = false,
+  wishDay,
   communityDay,
   guest,
   onLook,
@@ -83,6 +93,7 @@ export function PackSummary({
   firstPack: boolean;
   /** The last card was turned a moment ago. Coming back to a finished pack is not news. */
   justFinished?: boolean;
+  wishDay?: string | null;
   communityDay?: string | null;
   /** Nobody has put a name to this collection yet. */
   guest: boolean;
@@ -199,6 +210,7 @@ export function PackSummary({
         onPlay={onPlay}
       />
       <PackReceipt
+        wishDay={safeRecap(wishDay, slots, revealed, guest, sharing, claiming, offline)}
         slots={slots}
         issue={issue}
         revealed={revealed}

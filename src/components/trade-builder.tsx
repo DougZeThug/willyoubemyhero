@@ -1,3 +1,5 @@
+import { WishShortcut } from "./wishlist";
+import { retained, type MatchSeed } from "@/lib/match-draft";
 import {
   useCallback,
   useEffect,
@@ -58,6 +60,7 @@ import {
   type Staged,
 } from "@/lib/trade-staging";
 import {
+  offerKeys,
   heldAfter,
   tradeItemBareName,
   tradeItemsLabel,
@@ -92,8 +95,13 @@ type TradeBuilderProps = {
   sending: boolean;
   /** Taken once by the route on arrival; consumed in here. */
   intent: TradeIntent | null;
+  review?: { up: boolean; back: () => void; take: () => void };
+  seed?: MatchSeed;
+  checkMatch?: (seed: MatchSeed, give: Staged[], want: Staged[]) => Promise<string[] | null>;
   /** Resolves to the new offer id, or null on failure — the builder stays open on null. */
   onSend: (offer: {
+    match?: MatchSeed;
+    reviewed?: string[];
     recipientId: string;
     give: Staged[];
     want: Staged[];
@@ -116,43 +124,35 @@ const STEP_TITLE: Record<BuilderStep, string> = {
   review: "Does this look right?",
 };
 
-/**
- * Building an offer, as three screens rather than as a form (§10).
- *
- * The compose panel it replaces was a wrapping row of 33px pills above two
- * horizontal strips of 84px tiles that looked identical to each other, with no
- * tray, no summary and nothing that said what the deal was. A person scanning it
- * saw four rows of the same cards.
- *
- * IT HOLDS THE OFFER AND NOTHING ELSE. No router, no server function: `onSend`
- * and `onClose` are props, and the only data it fetches is the two spares lists
- * it needs to draw. That is what lets its test render it with no providers at
- * all, and it is why the half-built offer dies with the component — which is
- * exactly what "kept in memory until sent or cancelled" means.
- */
-// eslint-disable-next-line complexity -- over the cap before the cap existed; split it rather than grow it
-export function TradeBuilder({
-  me,
-  counterparties,
-  partners,
-  onRetryPartners,
-  nameOf,
-  lookup,
-  backUrl,
-  heldOf,
-  gainOf,
-  knownAs,
-  outOfSeason,
-  offline,
-  sending,
-  intent,
-  onSend,
-  onClose,
-}: TradeBuilderProps) {
-  const [step, setStep] = useState<BuilderStep>("who");
-  const [theirId, setTheirId] = useState<string | null>(null);
-  const [givePicks, setGive] = useState<Staged[]>([]);
-  const [wantPicks, setWant] = useState<Staged[]>([]);
+// Only the server can tell concealed, same-named prints apart. Apply its
+// per-copy warnings to both the confirmation and the submitted review keys.
+function reviewedSide(items: TradeItemView[], last: string[] | undefined) {
+  if (!last) return items;
+  return items.map((item) =>
+    item.kind === "secret" ? { ...item, lastCopy: last.includes(item.pullId) } : item,
+  );
+}
+
+function useTradeBuilder(props: TradeBuilderProps) {
+  const { me, nameOf, lookup, intent, seed, review, checkMatch, onSend, onClose } = props;
+  // Only the server may rotate the submission key after a confirmed miss.
+  // Keep both edited trays mounted, and detach permanently on partner change.
+  const [suggested, setSuggested] = useState(Boolean(seed));
+  const match = suggested ? seed : undefined;
+  const [problem, warn] = useState("");
+  const [checking, check] = useState(false);
+  const [stage, setStep] = useState<BuilderStep>(seed ? "trays" : "who");
+  const step = review?.up ? "review" : stage;
+  const revision = useRef(0);
+  useEffect(
+    () => () => {
+      revision.current++;
+    },
+    [],
+  );
+  const [theirId, setTheirId] = useState<string | null>(seed?.recipientId ?? null);
+  const [givePicks, setGive] = useState<Staged[]>(seed?.give ?? []);
+  const [wantPicks, setWant] = useState<Staged[]>(seed?.want ?? []);
   /** Which tray's picker is open. Also what Escape defers to. */
   const [picking, setPicking] = useState<"give" | "want" | null>(null);
   /**
@@ -190,17 +190,22 @@ export function TradeBuilder({
   useEffect(() => {
     if (picking) {
       setSheetFor(picking);
-      return;
+      return undefined;
     }
-    const t = setTimeout(() => setSheetFor(null), SHEET_EXIT_MS);
-    return () => clearTimeout(t);
+    const timer = setTimeout(() => setSheetFor(null), SHEET_EXIT_MS);
+    return () => clearTimeout(timer);
   }, [picking]);
 
   const back = useCallback(() => {
+    revision.current++;
+    if (review?.up) {
+      review.back();
+      return;
+    }
     const i = BUILDER_STEPS.indexOf(step);
     if (i <= 0) onClose();
     else setStep(nth(BUILDER_STEPS, i - 1));
-  }, [step, onClose]);
+  }, [step, onClose, review]);
 
   // Escape, hand-rolled for the same reason card-viewer.tsx hand-rolls its own:
   // this is not a Radix surface. Capture phase so it beats anything underneath,
@@ -210,11 +215,12 @@ export function TradeBuilder({
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape" || picking) return;
       e.stopPropagation();
-      onClose();
+      if (review?.up) back();
+      else onClose();
     };
     document.addEventListener("keydown", onKey, true);
     return () => document.removeEventListener("keydown", onKey, true);
-  }, [picking, onClose]);
+  }, [picking, onClose, review, back]);
 
   useBodyScrollLock();
 
@@ -232,10 +238,10 @@ export function TradeBuilder({
 
   const [settled, setSettled] = useState(false);
   useEffect(() => {
-    if (step !== "review") return;
-    const t = setTimeout(() => setSettled(true), REVIEW_SETTLES_MS);
+    if (step !== "review") return undefined;
+    const timer = setTimeout(() => setSettled(true), REVIEW_SETTLES_MS);
     return () => {
-      clearTimeout(t);
+      clearTimeout(timer);
       setSettled(false);
     };
   }, [step]);
@@ -264,6 +270,9 @@ export function TradeBuilder({
   }, [intentLeft, theirId, mySpares.data, theirSpares.data]);
 
   function pickPartner(id: string) {
+    revision.current++;
+    setSuggested(false);
+    warn("");
     setTheirId(id === theirId ? null : id);
     // Their spares are half of what is staged, so keeping the
     // selection across a switch would send cards the new
@@ -294,7 +303,7 @@ export function TradeBuilder({
     // The copy it is about, which is undefined for as long as nobody has said.
     const copy = counted(read) ? spareForIntent(asked, read.data) : undefined;
     if (!them) {
-      return giving ? offeringLine(what, null, copy, !!asked.copyId) : `Asking for ${what} — pick who to ask.`;
+      return giving ? offeringLine(what, null, copy, Boolean(asked.copyId)) : `Asking for ${what} — pick who to ask.`;
     }
     if (askUnread) {
       return giving
@@ -302,16 +311,17 @@ export function TradeBuilder({
         : `Couldn't check whether ${them} has a spare ${what}.`;
     }
     if (intentLeft && copy === null) {
-      return giving ? offeringLine(what, them, null, !!asked.copyId) : `${them} has no spare ${what}.`;
+      return giving ? offeringLine(what, them, null, Boolean(asked.copyId)) : `${them} has no spare ${what}.`;
     }
     // On the table by then, which says it better. Over the list it stays, because the names
     // under it would all move up as one of them was pressed.
     const staged = (giving ? give : want).some((s) => isIntended(asked, s));
     if (!intentLeft && (step !== "who" || !staged)) return null;
-    return giving ? offeringLine(what, them, copy ?? undefined, !!asked.copyId) : `Asking ${them} for ${what}.`;
+    return giving ? offeringLine(what, them, copy ?? undefined, Boolean(asked.copyId)) : `Asking ${them} for ${what}.`;
   }, [asked, askUnread, intentLeft, lookup, mySpares, theirSpares, theirId, nameOf, step, give, want]); // prettier-ignore
 
   function toggle(side: "give" | "want", staged: Staged) {
+    revision.current++;
     const [list, set] = side === "give" ? [give, setGive] : [want, setWant];
     const { next, capped } = toggleStaged(list, staged);
     if (capped) {
@@ -324,8 +334,11 @@ export function TradeBuilder({
 
   const theirName = theirId ? nameOf(theirId) : "";
   // What the whole deal leaves behind, from the first card that is picked. Not only at the end.
-  const giving = settledSide(give, want, mySpares.data);
-  const getting = settledSide(want, give, theirSpares.data);
+  const [reviewedLast, setReviewedLast] = useState<string[]>();
+  const retainedMatch = retained(match, give, want);
+  const last = step === "review" && retainedMatch ? reviewedLast : undefined;
+  const giving = reviewedSide(settledSide(give, want, mySpares.data), last);
+  const getting = reviewedSide(settledSide(want, give, theirSpares.data), last);
   /** The one rule a side can break here, in words: of a player's card one always stays. */
   const keeps = {
     give: keepLine("Keep", mustKeep(give, mySpares.data), lookup),
@@ -339,6 +352,32 @@ export function TradeBuilder({
     keep: keeps.give ?? keeps.want,
   });
 
+  async function advance() {
+    if (step === "trays" && retainedMatch) {
+      const version = ++revision.current;
+      check(true);
+      try {
+        const valid = await checkMatch?.(retainedMatch, give, want);
+        if (version !== revision.current) return;
+        if (!valid) {
+          warn("This trade changed. Check matches again.");
+          return;
+        }
+        setReviewedLast(valid);
+      } catch {
+        warn("Couldn’t check for trades. Try again.");
+        return;
+      } finally {
+        check(false);
+      }
+    }
+    warn("");
+    if (review && step === "trays") {
+      review.take();
+      return;
+    }
+    setStep(nth(BUILDER_STEPS, BUILDER_STEPS.indexOf(step) + 1));
+  }
   const sheetRead = sheetFor === "want" ? theirSpares : mySpares;
 
   const under = useRef(false);
@@ -346,7 +385,17 @@ export function TradeBuilder({
     if (!theirId || give.length === 0 || want.length === 0 || under.current) return;
     under.current = true;
     try {
-      await onSend({ recipientId: theirId, give, want });
+      await onSend({
+        recipientId: theirId,
+        give,
+        want,
+        ...(retainedMatch
+          ? {
+              match: retainedMatch,
+              reviewed: offerKeys({ proposerGives: giving, recipientGives: getting }),
+            }
+          : {}),
+      });
       // Nothing here on success: a sent offer unmounts this component, and a
       // failed one must leave every staged card exactly where it was.
     } finally {
@@ -354,6 +403,64 @@ export function TradeBuilder({
     }
   }
 
+  return {
+    ...props,
+    surfaceRef,
+    back,
+    step,
+    column,
+    places,
+    heading,
+    intentLine,
+    asked,
+    mySpares,
+    theirSpares,
+    askUnread,
+    theirId,
+    pickPartner,
+    match,
+    give,
+    want,
+    theirName,
+    giving,
+    getting,
+    setPicking,
+    toggle,
+    send,
+    settled,
+    blocker,
+    advance,
+    checking,
+    problem,
+    sheetFor,
+    picking,
+    sheetRead,
+    keeps,
+    rosterRank,
+    looks,
+    lookAt,
+  };
+}
+
+type BuilderView = ReturnType<typeof useTradeBuilder>;
+
+/**
+ * Building an offer, as three screens rather than as a form (§10).
+ *
+ * The compose panel it replaces was a wrapping row of 33px pills above two
+ * horizontal strips of 84px tiles that looked identical to each other, with no
+ * tray, no summary and nothing that said what the deal was. A person scanning it
+ * saw four rows of the same cards.
+ *
+ * IT HOLDS THE OFFER AND NOTHING ELSE. No router, no server function: `onSend`
+ * and `onClose` are props, and the only data it fetches is the two spares lists
+ * it needs to draw. That is what lets its test render it with no providers at
+ * all, and it is why the half-built offer dies with the component — which is
+ * exactly what "kept in memory until sent or cancelled" means.
+ */
+export function TradeBuilder(props: TradeBuilderProps) {
+  const view = useTradeBuilder(props);
+  const { surfaceRef, back, step, column, places, heading } = view;
   return (
     <div
       ref={surfaceRef}
@@ -393,181 +500,274 @@ export function TradeBuilder({
           >
             {STEP_TITLE[step]}
           </h2>
-          {intentLine && (
-            // Announced, not just drawn: somebody arrives here mid-thought from
-            // a card they were looking at, and the screen has to pick that
-            // thought back up.
-            <div className="mb-3 flex items-center gap-3">
-              {asked && <OfferedPrint asked={asked} spares={mySpares} lookup={lookup} />}
-              <p role="status" className={cn("min-w-0", askUnread ? "text-warn" : "text-mint")}>
-                {intentLine}
-              </p>
-            </div>
-          )}
-          {/* The trays have one of their own, under the side that could not be counted. */}
-          {askUnread && step === "who" && (
-            <OfferButton
-              tone="dismiss"
-              onClick={() => void (asked?.side === "give" ? mySpares : theirSpares).refetch()}
-              className="mb-3 px-4"
-            >
-              Try again
-            </OfferButton>
-          )}
-
-          {/* Each step is UNMOUNTED rather than hidden. A hidden Who list leaves
-              player-named buttons in the tree that collide with the picker's
-              player-named tiles under getByRole("button"). */}
-          {step === "who" && (
-            <WhoList
-              read={partners}
-              onRetry={onRetryPartners}
-              me={me}
-              counterparties={counterparties}
-              theirId={theirId}
-              wanted={asked?.side === "want" ? asked : null}
-              wantedName={asked ? tradeItemBareName(asked, (id) => lookup(id).name) : ""}
-              onPick={pickPartner}
-            />
-          )}
-
-          {step === "trays" && (
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <Tray
-                label="You give"
-                staged={give}
-                settled={giving}
-                leaves={<LeavesNone who="You" items={giving} />}
-                heldOf={(item) => heldAfter(item, heldOf(item), giving, getting)}
-                keepsOf={(item) => staysOf(item, giving, mySpares.data)}
-                spares={mySpares.data}
-                loading={!mySpares.isError && !counted(mySpares)}
-                failed={mySpares.isError}
-                onRetry={() => void mySpares.refetch()}
-                lookup={lookup}
-                backUrl={backUrl}
-                outOfSeason={outOfSeason}
-                addLabel="Add your cards"
-                onAdd={() => setPicking("give")}
-                onRemove={(s) => toggle("give", s)}
-              />
-              <Tray
-                label="You get"
-                staged={want}
-                settled={getting}
-                leaves={<LeavesNone who={theirName} items={getting} />}
-                spares={theirSpares.data}
-                loading={!theirSpares.isError && !counted(theirSpares)}
-                failed={theirSpares.isError}
-                onRetry={() => void theirSpares.refetch()}
-                lookup={lookup}
-                backUrl={backUrl}
-                outOfSeason={outOfSeason}
-                conceal
-                gainOf={(item) => gainOf(item, giving)}
-                addLabel={`Ask for ${theirName}'s cards`}
-                onAdd={() => setPicking("want")}
-                onRemove={(s) => toggle("want", s)}
-              />
-            </div>
-          )}
-
-          {step === "review" && (
-            <Review
-              giving={giving}
-              getting={getting}
-              lookup={lookup}
-              backUrl={backUrl}
-              heldOf={heldOf}
-              gainOf={gainOf}
-              keepsOf={(item) => staysOf(item, giving, mySpares.data)}
-              theirName={theirName}
-            />
-          )}
+          <BuilderIntent view={view} />
+          <BuilderTrays view={view} />
         </div>
       </div>
 
-      <footer className="border-t border-line bg-ink px-page-x pb-[calc(env(safe-area-inset-bottom)+1rem)] pt-3">
-        <div className="mx-auto max-w-3xl">
-          {step === "review" ? (
-            // Two buttons in one place, and never one that changes its mind: with a key each,
-            // neither the focus nor a second tap carries over from Review to Send.
-            <button
-              key="send"
-              type="button"
-              onClick={send}
-              disabled={!settled || sending || offline || !!blocker}
-              className="nf-btn nf-btn-lg w-full"
-            >
-              <Send aria-hidden className="h-4 w-4" />
-              Send offer
-            </button>
-          ) : (
-            <button
-              key="on"
-              type="button"
-              onClick={() => setStep(nth(BUILDER_STEPS, BUILDER_STEPS.indexOf(step) + 1))}
-              disabled={!!blocker}
-              className="nf-btn nf-btn-lg w-full"
-            >
-              {step === "who" ? "Next" : "Review"}
-            </button>
-          )}
-          {/* The reason, in words, under the control it disables. A disabled
-              button that says nothing is the thing the offline banner work
-              already rejected. */}
-          {blocker && (
-            <p role="status" className="mt-2 text-center text-meta text-muted-foreground">
-              {blocker}
-            </p>
-          )}
-          {offline && step === "review" && (
-            <p role="status" className="mt-2 text-center text-meta text-muted-foreground">
-              You are offline — this needs a connection.
-            </p>
-          )}
-        </div>
-      </footer>
+      <BuilderFooter view={view} />
+      <BuilderPicker view={view} />
+    </div>
+  );
+}
 
-      {sheetFor !== null && (
-        <TradePicker
-          // Read off `sheetFor` rather than `picking`, so the sheet does not
-          // blank out halfway through its own slide down.
-          side={sheetFor}
-          open={picking !== null}
-          onOpenChange={(open) => !open && setPicking(null)}
-          title={sheetFor === "want" ? `${theirName}'s cards` : "Your cards"}
-          spares={sheetRead.data}
-          loading={!sheetRead.isError && !counted(sheetRead)}
-          failed={sheetRead.isError}
-          onRetry={() => void sheetRead.refetch()}
-          staged={sheetFor === "want" ? want : give}
-          heldOf={
-            sheetFor === "give"
-              ? (item) => heldAfter(item, heldOf(item), giving, getting)
-              : undefined
-          }
-          gainOf={sheetFor === "want" ? (item) => gainOf(item, giving) : undefined}
-          says={
-            keeps[sheetFor] ?? (
-              <LeavesNone
-                who={sheetFor === "want" ? theirName : "You"}
-                items={sheetFor === "want" ? getting : giving}
-              />
-            )
-          }
-          lookup={lookup}
-          knownAs={knownAs}
-          rosterRank={rosterRank}
-          backUrl={backUrl}
-          outOfSeason={outOfSeason}
-          onToggle={(s) => toggle(sheetFor, s)}
-          look={looks[sheetFor]}
-          onLook={lookAt(sheetFor)}
-          places={places}
+function BuilderIntent({ view }: { view: BuilderView }) {
+  const {
+    intentLine,
+    asked,
+    mySpares,
+    theirSpares,
+    lookup,
+    askUnread,
+    step,
+    partners,
+    onRetryPartners,
+    me,
+    counterparties,
+    theirId,
+    pickPartner,
+  } = view;
+  return (
+    <>
+      {intentLine && (
+        // Announced, not just drawn: somebody arrives here mid-thought from
+        // a card they were looking at, and the screen has to pick that
+        // thought back up.
+        <div className="mb-3 flex items-center gap-3">
+          {asked && <OfferedPrint asked={asked} spares={mySpares} lookup={lookup} />}
+          <p role="status" className={cn("min-w-0", askUnread ? "text-warn" : "text-mint")}>
+            {intentLine}
+          </p>
+        </div>
+      )}
+      {/* The trays have one of their own, under the side that could not be counted. */}
+      {askUnread && step === "who" && (
+        <OfferButton
+          tone="dismiss"
+          onClick={() => (asked?.side === "give" ? mySpares : theirSpares).refetch()}
+          className="mb-3 px-4"
+        >
+          Try again
+        </OfferButton>
+      )}
+
+      {/* Each step is UNMOUNTED rather than hidden. A hidden Who list leaves
+              player-named buttons in the tree that collide with the picker's
+              player-named tiles under getByRole("button"). */}
+      {step === "who" && (
+        <WhoList
+          read={partners}
+          onRetry={onRetryPartners}
+          me={me}
+          counterparties={counterparties}
+          theirId={theirId}
+          wanted={asked?.side === "want" ? asked : null}
+          wantedName={asked ? tradeItemBareName(asked, (id) => lookup(id).name) : ""}
+          onPick={pickPartner}
         />
       )}
-    </div>
+    </>
+  );
+}
+
+function BuilderTrays({ view }: { view: BuilderView }) {
+  const {
+    match,
+    step,
+    give,
+    want,
+    theirName,
+    giving,
+    getting,
+    heldOf,
+    mySpares,
+    theirSpares,
+    lookup,
+    backUrl,
+    outOfSeason,
+    setPicking,
+    toggle,
+    gainOf,
+  } = view;
+  return (
+    <>
+      {match && step !== "who" && (
+        <p className="mb-3 text-body">
+          {[...give, ...want].map((s) => s.key).join() !==
+          [...match.give, ...match.want].map((s) => s.key).join()
+            ? "You’ve edited this suggestion. Check both sides before sending."
+            : !match.give.length
+              ? `Choose what to offer ${theirName}.`
+              : !match.want.length
+                ? "Choose what you’d like in return."
+                : "You’ll review it before sending."}
+        </p>
+      )}
+      {step === "trays" && (
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <Tray
+            label="You give"
+            staged={give}
+            settled={giving}
+            leaves={<LeavesNone who="You" items={giving} />}
+            heldOf={(item) => heldAfter(item, heldOf(item), giving, getting)}
+            keepsOf={(item) => staysOf(item, giving, mySpares.data)}
+            spares={mySpares.data}
+            loading={!mySpares.isError && !counted(mySpares)}
+            failed={mySpares.isError}
+            onRetry={() => mySpares.refetch()}
+            lookup={lookup}
+            backUrl={backUrl}
+            outOfSeason={outOfSeason}
+            addLabel="Add your cards"
+            onAdd={() => setPicking("give")}
+            onRemove={(s) => toggle("give", s)}
+          />
+          <Tray
+            label="You get"
+            staged={want}
+            settled={getting}
+            leaves={<LeavesNone who={theirName} items={getting} />}
+            spares={theirSpares.data}
+            loading={!theirSpares.isError && !counted(theirSpares)}
+            failed={theirSpares.isError}
+            onRetry={() => theirSpares.refetch()}
+            lookup={lookup}
+            backUrl={backUrl}
+            outOfSeason={outOfSeason}
+            conceal
+            gainOf={(item) => gainOf(item, giving)}
+            addLabel={`Ask for ${theirName}'s cards`}
+            onAdd={() => setPicking("want")}
+            onRemove={(s) => toggle("want", s)}
+          />
+        </div>
+      )}
+
+      {step === "review" && (
+        <Review
+          giving={giving}
+          getting={getting}
+          lookup={lookup}
+          backUrl={backUrl}
+          heldOf={heldOf}
+          gainOf={gainOf}
+          keepsOf={(item) => staysOf(item, giving, mySpares.data)}
+          theirName={theirName}
+        />
+      )}
+    </>
+  );
+}
+
+function BuilderFooter({ view }: { view: BuilderView }) {
+  const { step, send, settled, sending, offline, blocker, advance, checking, problem } = view;
+  return (
+    <footer className="border-t border-line bg-ink px-page-x pb-[calc(env(safe-area-inset-bottom)+1rem)] pt-3">
+      <div className="mx-auto max-w-3xl">
+        {step === "review" ? (
+          // Two buttons in one place, and never one that changes its mind: with a key each,
+          // neither the focus nor a second tap carries over from Review to Send.
+          <button
+            key="send"
+            type="button"
+            onClick={send}
+            disabled={!settled || sending || offline || Boolean(blocker)}
+            className="nf-btn nf-btn-lg w-full"
+          >
+            <Send aria-hidden className="h-4 w-4" />
+            Send offer
+          </button>
+        ) : (
+          <button
+            key="on"
+            type="button"
+            onClick={advance}
+            disabled={checking || Boolean(blocker)}
+            className="nf-btn nf-btn-lg w-full"
+          >
+            {step === "who" ? "Next" : "Review"}
+          </button>
+        )}
+        {/* The reason, in words, under the control it disables. A disabled
+              button that says nothing is the thing the offline banner work
+              already rejected. */}
+        {problem && <p role="alert">{problem}</p>}
+        {blocker && (
+          <p role="status" className="mt-2 text-center text-meta text-muted-foreground">
+            {blocker}
+          </p>
+        )}
+        {offline && step === "review" && (
+          <p role="status" className="mt-2 text-center text-meta text-muted-foreground">
+            You are offline — this needs a connection.
+          </p>
+        )}
+      </div>
+    </footer>
+  );
+}
+
+function BuilderPicker({ view }: { view: BuilderView }) {
+  const {
+    sheetFor,
+    picking,
+    setPicking,
+    theirName,
+    sheetRead,
+    want,
+    give,
+    heldOf,
+    giving,
+    getting,
+    gainOf,
+    keeps,
+    lookup,
+    knownAs,
+    rosterRank,
+    backUrl,
+    outOfSeason,
+    toggle,
+    looks,
+    lookAt,
+    places,
+  } = view;
+  if (sheetFor === null) return null;
+  return (
+    <TradePicker
+      // Read off `sheetFor` rather than `picking`, so the sheet does not
+      // blank out halfway through its own slide down.
+      side={sheetFor}
+      open={picking !== null}
+      onOpenChange={(open) => !open && setPicking(null)}
+      title={sheetFor === "want" ? `${theirName}'s cards` : "Your cards"}
+      spares={sheetRead.data}
+      loading={!sheetRead.isError && !counted(sheetRead)}
+      failed={sheetRead.isError}
+      onRetry={() => sheetRead.refetch()}
+      staged={sheetFor === "want" ? want : give}
+      heldOf={
+        sheetFor === "give" ? (item) => heldAfter(item, heldOf(item), giving, getting) : undefined
+      }
+      gainOf={sheetFor === "want" ? (item) => gainOf(item, giving) : undefined}
+      says={
+        keeps[sheetFor] ?? (
+          <LeavesNone
+            who={sheetFor === "want" ? theirName : "You"}
+            items={sheetFor === "want" ? getting : giving}
+          />
+        )
+      }
+      lookup={lookup}
+      knownAs={knownAs}
+      rosterRank={rosterRank}
+      backUrl={backUrl}
+      outOfSeason={outOfSeason}
+      onToggle={(s) => toggle(sheetFor, s)}
+      look={looks[sheetFor]}
+      onLook={lookAt(sheetFor)}
+      places={places}
+    />
   );
 }
 
@@ -713,7 +913,7 @@ function WhoRow({
       // the row announced as "Bob Blitz5 to trade".
       aria-label={[person.name, hasLine, spareLine, lacksLine].filter(Boolean).join(", ")}
       onClick={() => {
-        if (unread) void spares.refetch();
+        if (unread) spares.refetch();
         if (!unread || !selected) onPick();
       }}
       className={cn("nf-line", selected && "bg-mint/5")}
@@ -855,6 +1055,13 @@ function Tray({
         </ul>
       )}
 
+      {conceal &&
+        spares?.participantId &&
+        staged.map(({ item, key }) =>
+          item.kind === "secret" && item.viewerOwns === false ? (
+            <WishShortcut key={key} partner={spares.participantId} pull={item.pullId} />
+          ) : null,
+        )}
       {settled.some((item) => item.kind === "secret" && item.lastCopy) && (
         <div className="mb-3">
           <DealWarning>{leaves}</DealWarning>
